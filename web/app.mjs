@@ -365,11 +365,28 @@ function renderMoves() {
 
 function initTray() {
   // Kéo-thả bằng pointer events (chuột + cảm ứng) — HTML5 DnD không chạy trên mobile
+  // Với cảm ứng: "điểm ngắm" dời lên trên ngón tay ~1.6 ô để không bị tay che rãnh.
+  const aimPoint = (e) => {
+    let x = e.clientX, y = e.clientY;
+    if (e.pointerType === 'touch') {
+      const b = boardEl.getBoundingClientRect();
+      const cell = b.width / 9;
+      y -= cell * 1.6;
+      if (y < b.top) y = b.top;
+      if (y > b.bottom) y = b.bottom;
+      if (x < b.left) x = b.left;
+      if (x > b.right) x = b.right;
+    }
+    return { x, y };
+  };
+  const hideDot = () => $('aimDot').classList.add('off');
+
   const bind = (p) => {
     const finish = () => {
       state.draggingWall = false;
       p.classList.remove('dragging');
       state.hoverSlot = null;
+      hideDot();
       refreshGhost();
     };
     p.addEventListener('pointerdown', (e) => {
@@ -385,16 +402,22 @@ function initTray() {
     p.addEventListener('pointermove', (e) => {
       if (!state.draggingWall) return;
       e.preventDefault();
-      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const pt = aimPoint(e);
+      const el = document.elementFromPoint(pt.x, pt.y);
       const s = el && el.closest ? el.closest('.slot') : null;
       state.hoverSlot = s ? { o: s.dataset.o, i: Number(s.dataset.i) } : null;
+      const dot = $('aimDot');
+      dot.style.left = `${pt.x}px`;
+      dot.style.top = `${pt.y}px`;
+      dot.classList.remove('off');
       refreshGhost();
     });
     p.addEventListener('pointerup', (e) => {
       if (!state.draggingWall) return;
       state.draggingWall = false;
       p.classList.remove('dragging');
-      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const pt = aimPoint(e);
+      const el = document.elementFromPoint(pt.x, pt.y);
       const s = el && el.closest ? el.closest('.slot') : null;
       if (s) {
         onSlotClick(s.dataset.o, (Number(s.dataset.i) / 8) | 0, Number(s.dataset.i) & 7);
@@ -402,6 +425,7 @@ function initTray() {
         flashMsg('Thả tường vào rãnh trên bàn (ngang hoặc dọc).');
       }
       state.hoverSlot = null;
+      hideDot();
       refreshGhost();
     });
     p.addEventListener('pointercancel', finish);
