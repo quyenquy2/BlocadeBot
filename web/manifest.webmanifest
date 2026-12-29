@@ -1,0 +1,15 @@
+{
+  "name": "Blocade — chơi với bot",
+  "short_name": "Blocade",
+  "description": "Chơi Blocade (Quoridor-style) với bot mạnh — 100% local.",
+  "lang": "vi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f8f5ee",
+  "theme_color": "#5aa72f",
+  "icons": [
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

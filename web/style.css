@@ -1,0 +1,364 @@
+/* ==========================================================================
+   Blocade web — bàn cờ + giao diện
+   ========================================================================== */
+
+:root {
+  --u: 11.1111%;           /* 1/9 bàn */
+  --bg: #efe9dc;
+  --board: #e6dcc4;
+  --wood: #8a6235;
+  --wood-dark: #5f4020;
+  --green: #5aa72f;
+  --red: #b04a2e;
+  --ink: #2e2a24;
+  --paper: #fbf8f1;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background:
+    radial-gradient(1200px 600px at 20% -10%, #eef6e4 0%, transparent 60%),
+    radial-gradient(1000px 500px at 110% 10%, #f7e8d8 0%, transparent 55%),
+    var(--bg);
+  color: var(--ink);
+}
+
+#app {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 14px 16px 30px;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+/* ---------------- Header ---------------- */
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 2px 14px;
+}
+.brand h1 {
+  margin: 0;
+  font-size: 30px;
+  letter-spacing: 1px;
+  background: linear-gradient(90deg, var(--green), #7cb45a 40%, var(--red));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.brand .sub { font-size: 12px; color: #8a8376; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.controls label {
+  display: flex; flex-direction: column; gap: 3px;
+  font-size: 12px; color: #6f685b; font-weight: 600;
+}
+select, input {
+  font: inherit;
+  padding: 7px 10px;
+  border: 1px solid #d8cfba;
+  border-radius: 9px;
+  background: var(--paper);
+  color: var(--ink);
+}
+button {
+  font: inherit;
+  padding: 8px 14px;
+  border: 1px solid #d8cfba;
+  border-radius: 9px;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+button:hover { border-color: #b7ab90; }
+button:disabled { opacity: .45; cursor: default; }
+button.primary {
+  background: linear-gradient(180deg, #9ac95f, var(--green));
+  border-color: var(--green);
+  color: #fff;
+  font-weight: 700;
+}
+
+/* ---------------- Layout ---------------- */
+main {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  align-items: flex-start;
+  flex: 1;
+}
+#boardWrap {
+  position: relative;
+  flex: 1 1 520px;
+  min-width: 300px;
+  max-width: 620px;
+}
+#board {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  width: 100%;
+  border-radius: 14px;
+  background:
+    linear-gradient(135deg, #f2e9d4, var(--board) 45%, #e0d3b6);
+  box-shadow:
+    0 18px 40px rgba(74, 52, 22, .28),
+    inset 0 0 0 1px rgba(255, 255, 255, .35);
+  border: 6px solid #7a5a33;
+  overflow: hidden;
+}
+
+aside {
+  flex: 1 1 300px;
+  min-width: 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ---------------- Ô ---------------- */
+.cell {
+  position: absolute;
+  width: var(--u);
+  height: var(--u);
+  left: calc(var(--c, 0) * var(--u));
+  top: calc(var(--r, 0) * var(--u));
+  border: 1px solid rgba(122, 90, 51, .16);
+}
+.cell.goalG { background: linear-gradient(180deg, rgba(90, 167, 47, .16), rgba(90, 167, 47, .04)); }
+.cell.goalR { background: linear-gradient(0deg, rgba(176, 74, 46, .16), rgba(176, 74, 46, .04)); }
+.cell.legal {
+  background: rgba(90, 167, 47, .28);
+  box-shadow: inset 0 0 0 2px rgba(90, 167, 47, .55);
+  cursor: pointer;
+}
+.cell.legal:hover { background: rgba(90, 167, 47, .42); }
+.cell.hint { animation: pulse 1.2s infinite; }
+@keyframes pulse {
+  0%, 100% { background: rgba(255, 208, 90, .45); }
+  50% { background: rgba(255, 208, 90, .8); }
+}
+
+/* ---------------- Quân ---------------- */
+.pawn {
+  position: absolute;
+  width: calc(var(--u) * 0.78);
+  height: calc(var(--u) * 0.78);
+  border-radius: 50%;
+  border: 3px solid transparent;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+  transition: left .25s ease, top .25s ease;
+  box-shadow:
+    0 4px 8px rgba(40, 24, 8, .45),
+    inset 0 2px 4px rgba(255, 255, 255, .35),
+    inset 0 -4px 6px rgba(0, 0, 0, .25);
+}
+.pawn.pG {
+  border-color: #3c6b1f;
+  background: radial-gradient(circle at 38% 32%, #b8e08a, var(--green) 55%, #37631c);
+}
+.pawn.pR {
+  border-color: #6e2818;
+  background: radial-gradient(circle at 38% 32%, #e09b7d, var(--red) 55%, #5f2012);
+}
+.pawn::after {
+  content: "";
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 34%; height: 34%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .5);
+  filter: blur(1px);
+}
+
+/* ---------------- Kho tường ---------------- */
+#trayBox {
+  background: var(--paper);
+  border: 1px solid #e2d9c6;
+  border-radius: 12px;
+  padding: 10px 12px;
+  transition: opacity .2s ease;
+}
+#trayBox.disabled { opacity: .45; }
+#trayBox.disabled .wpiece { cursor: default; }
+.wpiece.off { opacity: .35; }
+#trayTitle {
+  font-size: 12px;
+  font-weight: 700;
+  color: #6f685b;
+  text-transform: uppercase;
+  letter-spacing: .8px;
+  margin-bottom: 8px;
+}
+#wallTray {
+  display: flex;
+  gap: 16px;
+  align-items: stretch;
+}
+.trayGroup { display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.trayGroupLabel { font-size: 12px; font-weight: 700; color: #6f685b; letter-spacing: .5px; }
+.trayPile {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 32px;
+  align-items: center;
+  align-content: flex-start;
+}
+.wpiece {
+  border-radius: 6px;
+  background: linear-gradient(180deg, #c79a5e, var(--wood) 55%, var(--wood-dark));
+  box-shadow: 0 2px 3px rgba(40, 24, 8, .4), inset 0 1px 1px rgba(255, 255, 255, .3);
+  cursor: grab;
+  touch-action: none;
+}
+.wpH { width: 52px; height: 20px; }
+.wpV { width: 20px; height: 52px; background: linear-gradient(90deg, #c79a5e, var(--wood) 55%, var(--wood-dark)); }
+.wpiece.dragging { opacity: .35; }
+#trayEmpty { font-size: 13px; color: #9a9283; margin-top: 4px; }
+.trayHint { margin-top: 7px; font-size: 12px; color: #958d7c; }
+
+/* ---------------- Tường ---------------- */
+/* .slot là vùng bấm (rộng hơn thanh để dễ kéo thả); .bar là thanh tường thật */
+.slot { position: absolute; z-index: 3; cursor: pointer; }
+.slot .bar {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: rgba(122, 90, 51, 0);
+  box-shadow: none;
+  transition: background .15s ease, box-shadow .15s ease;
+}
+.slot.h .bar { top: 30%; bottom: 30%; left: 14%; right: 14%; }
+.slot.v .bar { left: 30%; right: 30%; top: 14%; bottom: 14%; }
+.slot.on .bar {
+  background: linear-gradient(180deg, #a57a42, #6f4d24 55%, #543a19);
+  box-shadow: 0 3px 5px rgba(40, 24, 8, .45), inset 0 1px 2px rgba(255, 255, 255, .28);
+  border: 1px solid rgba(64, 41, 16, .45);
+}
+.slot.ghost .bar {
+  background: rgba(90, 167, 47, .38);
+  box-shadow: 0 0 0 1.5px rgba(90, 167, 47, .65);
+  border: 1px dashed rgba(58, 107, 31, .7);
+}
+.slot.ghost.bad .bar {
+  background: rgba(176, 74, 46, .35);
+  box-shadow: 0 0 0 1.5px rgba(176, 74, 46, .6);
+  border: 1px dashed rgba(122, 40, 24, .7);
+}
+.slot.hint .bar {
+  background: rgba(255, 208, 90, .85);
+  animation: pulse 1.2s infinite;
+}
+
+/* ---------------- Bàn cờ & cảm ứng ---------------- */
+#board, .cell, .slot, .wpiece { touch-action: none; -webkit-tap-highlight-color: transparent; }
+
+/* ---------------- Banner ---------------- */
+#banner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(22px, 5vw, 40px);
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 3px 12px rgba(0, 0, 0, .5);
+  background: rgba(30, 24, 16, .55);
+  border-radius: 10px;
+  z-index: 6;
+}
+.hidden { display: none !important; }
+
+/* ---------------- Panel ---------------- */
+#status {
+  background: var(--paper);
+  border: 1px solid #e2d9c6;
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+}
+#turnText { font-weight: 700; font-size: 15px; }
+#wallsText, #distText, #evalText { color: #5d5749; font-size: 13px; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+#flash {
+  background: #ffe9c9;
+  border: 1px solid #ecc98f;
+  color: #7a5210;
+  border-radius: 9px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+.inputRow { display: flex; gap: 8px; }
+.inputRow input { flex: 1; min-width: 0; }
+
+#moveListTitle {
+  font-size: 12px;
+  font-weight: 700;
+  color: #6f685b;
+  text-transform: uppercase;
+  letter-spacing: .8px;
+  margin-top: 4px;
+}
+#moveList {
+  flex: 1;
+  max-height: 240px;
+  overflow-y: auto;
+  background: var(--paper);
+  border: 1px solid #e2d9c6;
+  border-radius: 12px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: ui-monospace, "SF Mono", Consolas, monospace;
+  font-size: 13px;
+}
+.mv { padding: 2px 6px; border-radius: 6px; }
+.mvG { color: #2f6d13; }
+.mvR { color: #a13a1e; }
+
+footer {
+  margin-top: 18px;
+  font-size: 12.5px;
+  color: #7a7263;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  justify-content: space-between;
+}
+.hintLine { color: #958d7c; }
+
+@media (max-width: 700px) {
+  header { justify-content: center; text-align: center; }
+  .brand .sub { display: block; }
+}
+
+/* ---- Màn hình điện thoại ---- */
+@media (max-width: 640px) {
+  #app { padding: 8px 10px 24px; }
+  .brand h1 { font-size: 24px; }
+  .controls { width: 100%; justify-content: center; }
+  main { gap: 14px; }
+  #boardWrap { flex-basis: 100%; min-width: 0; }
+  aside { flex-basis: 100%; min-width: 0; }
+  #moveList { max-height: 130px; }
+  .actions button { flex: 1 1 auto; }
+  .trayHint { font-size: 11px; }
+  footer { font-size: 11.5px; }
+}
+

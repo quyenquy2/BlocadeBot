@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Blocade — chơi với bot (100% local)</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%235aa72f'/><circle cx='50' cy='50' r='26' fill='%23f8f5ee'/><circle cx='50' cy='50' r='16' fill='%23b04a2e'/></svg>" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icon.png" />
+  <meta name="theme-color" content="#5aa72f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Blocade" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <header>
+      <div class="brand">
+        <h1>Blocade</h1>
+        <span class="sub">Race · Block · Outwit — engine 100% local</span>
+      </div>
+      <div class="controls">
+        <label>Bạn
+          <select id="side">
+            <option value="0">Xanh (G) — đi trước</option>
+            <option value="1">Đỏ (R) — đi sau</option>
+          </select>
+        </label>
+        <label>Bot
+          <select id="preset">
+            <option value="normal">Trung bình</option>
+            <option value="beginner">Mới học</option>
+            <option value="easy">Dễ</option>
+            <option value="hard">Khó</option>
+            <option value="master">Cao thủ</option>
+            <option value="grandmaster">Đại kiện tướng</option>
+          </select>
+        </label>
+        <button id="newGame" class="primary">Ván mới</button>
+      </div>
+    </header>
+
+    <main>
+      <section id="boardWrap">
+        <div id="board" aria-label="Bàn cờ Blocade"></div>
+        <div id="banner" class="hidden"></div>
+      </section>
+
+      <aside>
+        <div id="status">
+          <div id="turnText">Đang khởi tạo…</div>
+          <div id="wallsText"></div>
+          <div id="distText"></div>
+          <div id="evalText"></div>
+        </div>
+
+        <div id="trayBox">
+          <div id="trayTitle">Kho tường của bạn (10)</div>
+          <div id="wallTray">
+            <div class="trayGroup">
+              <div class="trayGroupLabel">Ngang</div>
+              <div class="trayPile"><div class="wpiece wpH" id="pieceH" title="Kéo tường thả vào rãnh bất kỳ — hướng theo rãnh"></div></div>
+            </div>
+            <div class="trayGroup">
+              <div class="trayGroupLabel">Dọc</div>
+              <div class="trayPile"><div class="wpiece wpV" id="pieceV" title="Kéo tường thả vào rãnh bất kỳ — hướng theo rãnh"></div></div>
+            </div>
+          </div>
+          <div id="trayEmpty" class="hidden">Hết tường — chỉ được đi quân.</div>
+          <div class="trayHint">Kéo một tường thả vào rãnh bất kỳ — hướng tường theo rãnh (ngang/dọc)</div>
+        </div>
+
+        <div class="actions">
+          <button id="rotateBtn">⟳ Xoay bàn</button>
+        </div>
+          <button id="undoBtn">↩ Lùi nước</button>
+          <button id="hintBtn">💡 Gợi ý</button>
+          <button id="fenCopy">📋 Copy FEN</button>
+        </div>
+
+        <div id="flash" class="hidden"></div>
+
+        <div class="inputRow">
+          <input id="moveInput" placeholder="Nước đi: e2 / d8h / e5v" autocomplete="off" />
+          <button id="moveGo">Đi</button>
+        </div>
+        <div class="inputRow">
+          <input id="fenInput" placeholder="Nạp thế cờ (FEN)…" autocomplete="off" />
+          <button id="fenLoad">Nạp</button>
+        </div>
+
+        <div id="moveListTitle">Nước đi</div>
+        <div id="moveList"></div>
+      </aside>
+    </main>
+
+    <footer>
+      Luật: đi quân 1 ô hoặc đặt tường dài 2 ô; không được chặn kín đường; ai vào hàng đích trước thắng.
+      <span class="hintLine">Mẹo: hover rãnh để xem bóng tường · click ô sáng để đi · Escape để bỏ chọn tường.</span>
+    </footer>
+  </div>
+
+  <script type="module" src="app.mjs"></script>
+</body>
+</html>

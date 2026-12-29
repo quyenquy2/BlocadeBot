@@ -1,0 +1,17 @@
+{
+  "name": "blocade-bot",
+  "version": "1.0.0",
+  "description": "Engine luật + bot AI cho Blocade (Quoridor-style 9x9, 10 tuong moi ben)",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "perft": "node tools/perft.mjs",
+    "play": "node src/cli.mjs play",
+    "selfplay": "node src/cli.mjs selfplay",
+    "arena": "node src/arena.mjs",
+    "web": "node web/server.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
