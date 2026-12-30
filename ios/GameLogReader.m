@@ -22,8 +22,6 @@ static NSString *documentsPath(void) {
   NSArray *lines = [text componentsSeparatedByString:@"\n"];
   NSMutableArray *states = [NSMutableArray array];   // {lineIdx, v, last, cp}
   NSInteger lastV1Line = -1;                          // dòng của state v=1 gần cuối
-  NSInteger firstSentLine = -1;                       // dòng "sent move" đầu tiên
-  int firstSentRow = -1;
 
   for (NSInteger li = 0; li < lines.count; li++) {
     NSString *l = lines[li];
@@ -44,13 +42,6 @@ static NSString *documentsPath(void) {
           if (vN == 1) lastV1Line = li;
         }
       }
-    } else if (firstSentLine < 0) {
-      NSRange rs = [l rangeOfString:@"sent move "];
-      if (rs.location != NSNotFound) {
-        firstSentLine = li;
-        NSArray *parts = [[l substringFromIndex:rs.location + rs.length] componentsSeparatedByString:@","];
-        if (parts.count >= 1) firstSentRow = [parts[0] intValue];
-      }
     }
   }
 
@@ -65,10 +56,21 @@ static NSString *documentsPath(void) {
   // lượt: cp của state cuối cùng
   *turnOut = [states.lastObject[3] intValue] - 1; // 1->0(Đỏ), 2->1(Xanh)
 
-  // màu local: "sent move" đầu tiên TRONG ván hiện tại
+  // màu local: dòng "sent move" ĐẦU TIÊN TRONG ván hiện tại (phải từ gameStartLine).
+  // Bug cũ: lấy sent move đầu của TOÀN FILE -> ván 2 trở đi bị nhầm màu.
   NSInteger gameStartLine = [states[start][0] integerValue];
-  if (firstSentLine >= gameStartLine && firstSentRow >= 0) {
-    *localOut = firstSentRow <= 4 ? 1 : 0; // hàng thấp (phía trên) = Xanh dương
+  *localOut = -1;
+  for (NSInteger li = gameStartLine; li < lines.count; li++) {
+    NSString *l = lines[li];
+    NSRange rs = [l rangeOfString:@"sent move "];
+    if (rs.location != NSNotFound) {
+      NSArray *parts = [[l substringFromIndex:rs.location + rs.length] componentsSeparatedByString:@","];
+      if (parts.count >= 1) {
+        int row = [parts[0] intValue];
+        if (row >= 0) *localOut = row <= 4 ? 1 : 0; // hàng thấp (phía trên) = Xanh dương
+      }
+      break;
+    }
   }
 
   // nước đi: đổi tường hX->Xh, vX->Xv — CHỈ khi là tường (3 ký tự: h/v + ô).

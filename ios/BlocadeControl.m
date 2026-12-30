@@ -54,7 +54,14 @@ static void attachToScene(UIWindow *win) {
   g_btn.layer.shadowOpacity = 0.35;
   g_btn.layer.shadowRadius = 3;
   g_btn.layer.shadowOffset = CGSizeMake(0, 1);
-  [g_btn addTarget:self action:@selector(tapped) forControlEvents:UIControlEventTouchUpInside];
+  // Tap 1 lần = reload; tap 2 lần = lật bàn (phân biệt bằng requireGestureRecognizerToFail)
+  UITapGestureRecognizer *dt = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(doubleTapped)];
+  dt.numberOfTapsRequired = 2;
+  UITapGestureRecognizer *st = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapped)];
+  st.numberOfTapsRequired = 1;
+  [st requireGestureRecognizerToFail:dt];
+  [g_btn addGestureRecognizer:dt];
+  [g_btn addGestureRecognizer:st];
 
   UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(longPressed:)];
   lp.minimumPressDuration = 0.6;
@@ -108,6 +115,17 @@ static void attachToScene(UIWindow *win) {
     [self refresh];
   }
   if (g_reload) g_reload();   // RELOAD ngay (suy nghĩ + gợi ý)
+}
+
+// BẤM 2 LẦN: lật bàn thủ công (khi bot đoán sai màu -> số bị ngược)
++ (void)doubleTapped {
+  if (!g_cfg) return;
+  g_cfg.flip = !g_cfg.flip;
+  g_cfg.myColor = g_cfg.flip ? 1 : 0;   // đồng bộ màu để turn-gate + đánh số đúng
+  [g_cfg save];
+  [HintOverlay setFlip:g_cfg.flip];
+  [self refresh];
+  if (g_reload) g_reload();   // tính lại gợi ý theo hướng mới
 }
 
 + (void)longPressed:(UILongPressGestureRecognizer *)g {

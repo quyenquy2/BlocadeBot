@@ -85,18 +85,32 @@ static void updateLocalColor(int local) {
 // ---------------------------------------------------------------------------
 // Suy nghĩ 1 lần (chỉ gọi khi bấm nút reload). Chạy trên g_botQ.
 // Spinner bật NGAY khi bấm (phản hồi mọi tap) và tắt ở mọi nhánh thoát.
+// Nếu log chưa kịp ghi (đối thủ vừa đi) -> tự đọc lại tối đa kAttempts lần.
 // ---------------------------------------------------------------------------
+static void readAndDecide(int attempt);
+
 static void thinkOnce(void) {
   if (!g_cfg.enabled || g_busy) return;
   g_busy = YES;
   dispatch_async(dispatch_get_main_queue(), ^{ [BlocadeControl setThinking:YES]; });
+  readAndDecide(0);
+}
 
+static const int kMaxAttempts = 3;    // đọc lại tối đa 3 lần (~1.8s) nếu log lag
+
+static void readAndDecide(int attempt) {
   NSString *csv = nil;
   int turn = -1, local = -1;
   [GameLogReader readMovesCSV:&csv turnOut:&turn localOut:&local];
   updateLocalColor(local);
 
   if (!csv || csv.length == 0 || turn < 0) {
+    if (attempt < kMaxAttempts) {
+      [BoardReader log:@"[reload] tap: chua co data game (thu %d/%d), doc lai...", attempt + 1, kMaxAttempts];
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)),
+                     g_botQ, ^{ readAndDecide(attempt + 1); });
+      return;
+    }
     [BoardReader log:@"[reload] tap: CHUA co data game — phai dang choi ONLINE (khong phai vs may)"];
     dispatch_async(dispatch_get_main_queue(), ^{
       [BlocadeControl setThinking:NO];
@@ -108,6 +122,13 @@ static void thinkOnce(void) {
 
   int myTurn = local >= 0 ? local : g_cfg.myColor;
   if (turn != myTurn) {
+    if (attempt < kMaxAttempts) {
+      [BoardReader log:@"[reload] tap: chua toi luot (dang luot %@), thu %d/%d — doc lai...",
+          turn ? @"Xanh" : @"Đỏ", attempt + 1, kMaxAttempts];
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)),
+                     g_botQ, ^{ readAndDecide(attempt + 1); });
+      return;
+    }
     [BoardReader log:@"[reload] tap: chua toi luot ban (dang luot %@)", turn ? @"Xanh" : @"Đỏ"];
     dispatch_async(dispatch_get_main_queue(), ^{
       [BlocadeControl setThinking:NO];
