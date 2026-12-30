@@ -141,8 +141,16 @@ static CGRect boardPx(void) {
   g_tag.center = CGPointMake(to.x, MAX(30, to.y - 30));
 
   if (isWall) {
-    g_marker.frame = CGRectMake(0, 0, 96, 15);
-    g_marker.layer.cornerRadius = 7.5;
+    // thanh theo HƯỚNG tường: ngang = rộng 2 ô, dọc = cao 2 ô (đúng footprint)
+    CGRect b = boardPx();
+    CGFloat cw = b.size.width / 9.0, ch = b.size.height / 9.0;
+    if ([move hasSuffix:@"v"]) {
+      g_marker.frame = CGRectMake(0, 0, 12, ch * 2);   // tường DỌC
+      g_marker.layer.cornerRadius = 6;
+    } else {
+      g_marker.frame = CGRectMake(0, 0, cw * 2, 12);   // tường NGANG
+      g_marker.layer.cornerRadius = 6;
+    }
   } else {
     g_marker.frame = CGRectMake(0, 0, 42, 42);
     g_marker.layer.cornerRadius = 21;

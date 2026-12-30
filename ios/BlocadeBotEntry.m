@@ -58,11 +58,9 @@ static BOOL moveToPoints(NSString *move, BlocadeConfig *cfg,
     if (c < 0 || c > 7 || rank < 2 || rank > 8) return NO;
     int anchorRow = 9 - rank;
     *isWall = YES;
-    if (o == 'h') {
-      *wallTo = normToPoint((c + 1) / 9.0, anchorRow / 9.0, cfg);
-    } else {
-      *wallTo = normToPoint((c + 1) / 9.0, (anchorRow - 0.5) / 9.0, cfg);
-    }
+    // Tâm marker = đúng TÂM của tường: ngang -> nằm trên đường giữa 2 hàng,
+    // dọc -> nằm giữa đoạn 2 ô (r..r+1). Cả 2 đều là ((c+1)/9, anchorRow/9).
+    *wallTo = normToPoint((c + 1) / 9.0, anchorRow / 9.0, cfg);
     CGRect t = cfg.rects.tray;
     wallFrom->x = t.origin.x + t.size.width * (o == 'h' ? 0.2 : 0.8);
     wallFrom->y = t.origin.y + t.size.height * 0.5;
