@@ -147,11 +147,13 @@ static void attachToScene(UIWindow *win) {
   if (g_reload) g_reload();   // RELOAD ngay (suy nghĩ + gợi ý)
 }
 
-// BẤM NÚT LẬT BÀN (nút ⇅ riêng): lật bàn thủ công (khi bot đoán sai màu)
+// BẤM NÚT LẬT BÀN (nút ⇅ riêng): lật bàn thủ công — ưu tiên hoàn toàn
+// (số + gợi ý + ĐÚNG LƯỢT theo màu đã chọn) cho tới khi sang ván mới.
 + (void)flipTapped {
   if (!g_cfg) return;
   g_cfg.flip = !g_cfg.flip;
-  g_cfg.myColor = g_cfg.flip ? 1 : 0;   // đồng bộ màu để turn-gate + đánh số đúng
+  g_cfg.myColor = g_cfg.flip ? 1 : 0;
+  g_cfg.manualColor = YES;   // tay chọn — không để tự động ghi đè
   [g_cfg save];
   [HintOverlay setFlip:g_cfg.flip];
   [self refresh];

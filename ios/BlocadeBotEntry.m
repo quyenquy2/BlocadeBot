@@ -74,6 +74,7 @@ static BOOL moveToPoints(NSString *move, BlocadeConfig *cfg,
 // ---------------------------------------------------------------------------
 static void updateLocalColor(int local) {
   if (local < 0) return;
+  if (g_cfg.manualColor) return;   // người dùng đã tự bấm ⇅ — không ghi đè
   if (g_cfg.myColor != local || g_cfg.flip != (local == 1)) {
     g_cfg.myColor = local;
     g_cfg.flip = (local == 1);
@@ -120,7 +121,15 @@ static void readAndDecide(int attempt) {
     return;
   }
 
-  int myTurn = local >= 0 ? local : g_cfg.myColor;
+  // đồng bộ state (rẻ) TRƯỚC gate lượt: phát hiện ván mới (RESET) -> trả quyền
+  // nhận màu tự động, không để màu tay (⇅) kẹt sang ván sau
+  NSString *sync = [BlocadeEngineBridge syncFromCSV:csv];
+  if (g_cfg.manualColor && [sync isEqualToString:@"RESET"]) {
+    g_cfg.manualColor = NO;
+    [g_cfg save];
+  }
+
+  int myTurn = (local >= 0 && !g_cfg.manualColor) ? local : g_cfg.myColor;
   if (turn != myTurn) {
     if (attempt < kMaxAttempts) {
       [BoardReader log:@"[reload] tap: chua toi luot (dang luot %@), thu %d/%d — doc lai...",
@@ -145,7 +154,6 @@ static void readAndDecide(int attempt) {
   // Bot LUÔN ở mức mạnh nhất:
   const NSInteger kTimeMs = 5000; // ngân sách mỗi nước
   const int kDepth = 20;          // độ sâu tối đa
-  NSString *sync = [BlocadeEngineBridge syncFromCSV:csv];
   NSString *best = [BlocadeEngineBridge bestMoveWithTimeMs:kTimeMs depth:kDepth];
   dispatch_async(dispatch_get_main_queue(), ^{ [BlocadeControl setThinking:NO]; });
   g_busy = NO;

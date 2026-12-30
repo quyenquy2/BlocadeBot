@@ -13,6 +13,7 @@
   c.autoPlay = NO;        // mặc định chỉ gợi ý
   c.debug = NO;
   c.myColor = 1;          // mặc định bot cầm Xanh dương (người chơi trong vs máy)
+  c.manualColor = NO;     // mặc định tự nhận màu từ log
   c.timeMs = 4000;        // mạnh nhất mặc định
   c.depth = 16;
   c.pollEvery = 0.6;
@@ -41,6 +42,7 @@
     if (d[@"timeMs"]) c.timeMs = [d[@"timeMs"] doubleValue];
     if (d[@"depth"]) c.depth = [d[@"depth"] intValue];
     if (d[@"pollEvery"]) c.pollEvery = [d[@"pollEvery"] doubleValue];
+    if (d[@"manualColor"]) c.manualColor = [d[@"manualColor"] boolValue];
     BlocadeRects rr = c.rects;
     if (d[@"board"]) { rr.board = CGRectFromString(d[@"board"]); }
     if (d[@"tray"]) { rr.tray = CGRectFromString(d[@"tray"]); }
@@ -63,6 +65,7 @@
     @"debug": @(self.debug),
     @"myColor": @(self.myColor),
     @"flip": @(self.flip),
+    @"manualColor": @(self.manualColor),
     @"timeMs": @(self.timeMs),
     @"depth": @(self.depth),
     @"pollEvery": @(self.pollEvery),
