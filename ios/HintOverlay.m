@@ -18,7 +18,6 @@ static UIWindow *g_win;
 static UILabel *g_label;
 static UIView *g_marker;
 static UILabel *g_tag;
-static NSTimer *g_pulse;
 static CGRect g_board = {{0.033, 0.222}, {0.938, 0.433}};   // CGRectMake() không phải hằng số compile-time
 static NSMutableArray<UILabel *> *g_labels;
 static BOOL g_flip = NO;
@@ -65,10 +64,10 @@ static CGRect boardPx(void) {
   [g_win addSubview:g_label];
 
   g_marker = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 40, 40)];
-  g_marker.backgroundColor = [UIColor colorWithRed:0.2 green:1 blue:0.3 alpha:0.30];
+  g_marker.backgroundColor = [UIColor colorWithRed:0.2 green:1 blue:0.3 alpha:0.15]; // mờ nhẹ, không chói
   g_marker.layer.cornerRadius = 20;
-  g_marker.layer.borderWidth = 3.5;
-  g_marker.layer.borderColor = UIColor.greenColor.CGColor;
+  g_marker.layer.borderWidth = 3;
+  g_marker.layer.borderColor = [UIColor colorWithRed:0.25 green:1 blue:0.45 alpha:0.55].CGColor;
   [g_win addSubview:g_marker];
 
   g_tag = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 110, 26)];
@@ -138,6 +137,7 @@ static CGRect boardPx(void) {
   g_label.text = [NSString stringWithFormat:@"💡 %@", move];
   g_tag.text = move;
   g_tag.hidden = NO;
+  g_tag.alpha = 0.9;
   g_tag.center = CGPointMake(to.x, MAX(30, to.y - 30));
 
   if (isWall) {
@@ -148,13 +148,8 @@ static CGRect boardPx(void) {
     g_marker.layer.cornerRadius = 21;
   }
   g_marker.hidden = NO;
+  g_marker.alpha = 1;   // hiện tĩnh, không nháy
   g_marker.center = to;
-  g_marker.alpha = 1;
-  [g_pulse invalidate];
-  g_pulse = [NSTimer scheduledTimerWithTimeInterval:0.6 repeats:YES block:^(NSTimer *t) {
-    g_marker.alpha = g_marker.alpha > 0.6 ? 0.25 : 1.0;
-    g_tag.alpha = g_tag.alpha > 0.7 ? 0.5 : 1.0;
-  }];
 }
 
 + (void)setVisible:(BOOL)visible {
@@ -164,8 +159,6 @@ static CGRect boardPx(void) {
 }
 
 + (void)hide {
-  [g_pulse invalidate];
-  g_pulse = nil;
   g_label.text = @"";
   g_marker.hidden = YES;
   g_tag.hidden = YES;
