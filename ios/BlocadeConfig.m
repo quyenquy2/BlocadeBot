@@ -15,12 +15,13 @@
   c.timeMs = 800;
   c.depth = 8;
   c.pollEvery = 0.6;
-  // Toạ độ mặc định (chuẩn hoá 0..1) — iPhone 16 Plus, cần calibrate lại bằng
-  // screenshot thật. Bàn cờ giả định vuông giữa màn hình, khay tường dưới bàn.
-  c.rects.board = CGRectMake(0.06, 0.18, 0.88, 0.88);
-  c.rects.tray = CGRectMake(0.10, 0.62, 0.80, 0.12);
-  c.rects.turnRed = CGRectMake(0.05, 0.10, 0.10, 0.05);
-  c.rects.turnBlue = CGRectMake(0.85, 0.10, 0.10, 0.05);
+  // Toạ độ mặc định (chuẩn hoá 0..1) — đo từ screenshot thật (iPhone 16 Plus,
+  // theme sáng): bàn vuông x[36-1246] y[616-1826] trong ảnh 1290x2796.
+  // BoardReader tự dò lưới 9×9 trước; rect này chỉ là dự phòng.
+  c.rects.board = CGRectMake(0.033, 0.222, 0.938, 0.433);
+  c.rects.tray = CGRectMake(0.10, 0.91, 0.80, 0.05);
+  c.rects.turnRed = CGRectMake(0.0, 0.0, 0.0, 0.0);   // lượt được dò bằng vòng xanh lá
+  c.rects.turnBlue = CGRectMake(0.0, 0.0, 0.0, 0.0);
 
   // Nạp file cấu hình nếu có (Documents/BlocadeBot/config.plist)
   NSArray *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);

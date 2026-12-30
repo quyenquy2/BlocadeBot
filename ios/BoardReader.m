@@ -1,14 +1,17 @@
 // ============================================================================
-//  BoardReader.m — Vision: snapshot UIWindow -> FEN
+//  BoardReader.m — Vision tự calibrate: dò lưới 9×9, quân, lượt, tường
 //
-//  V1 dựa trên rect đã calibrate (cfg.rects.board) + phân loại màu pixel:
-//    - quân ĐỎ / XANH DƯƠNG ở tâm ô
-//    - tường = thanh gỗ (nâu) dọc theo cạnh giữa 2 ô
-//    - lượt = chỉ báo sáng hơn trong 2 vùng turnRed/turnBlue
-//  Kèm chế độ debug: lưu screenshot + log vào Documents/BlocadeBot/.
+//  Chiến lược (không phụ thuộc màn hình/cấu hình cứng):
+//    1. Dò 10 đường ngang + 10 đường dọc (màu lưới xám nhạt trên nền sáng)
+//       -> khung bàn cờ; nếu thất bại, dùng cfg.rects.board làm dự phòng.
+//    2. Quân: centroid đốm màu ĐỎ / XANH DƯƠNG trong bàn.
+//    3. Lượt: đốm XANH LÁ (vòng chỉ báo) gần quân nào -> lượt quân đó.
+//    4. Tường: đoạn cạnh giữa 2 ô có màu khác hẳn nền bàn (bắt mọi màu tường).
+//  Debug: cfg.debug=1 lưu screenshot + log vào Documents/BlocadeBot/.
 // ============================================================================
 
 #import "BoardReader.h"
+#import <limits.h>
 
 @implementation BoardReader
 
@@ -43,52 +46,33 @@
   NSArray *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
   NSString *dir = [paths.firstObject stringByAppendingPathComponent:@"BlocadeBot"];
   [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
-  NSString *path = [dir stringByAppendingPathComponent:name];
   NSData *d = UIImagePNGRepresentation(img);
-  return d && [d writeToFile:path atomically:YES];
+  return d && [d writeToFile:[dir stringByAppendingPathComponent:name] atomically:YES];
 }
 
-// ---------- pixel helpers ----------
-typedef struct { unsigned char r, g, b, a; } RGBA;
+// ---------- pixel ----------
+typedef struct { unsigned char r, g, b; } RGB;
 
-static void rgbaFromImage(UIImage *img, unsigned char **out, int *w, int *h) {
+static unsigned char *rgbaFromImage(UIImage *img, int *w, int *h) {
   CGImageRef cg = img.CGImage;
   int W = (int)CGImageGetWidth(cg), H = (int)CGImageGetHeight(cg);
   unsigned char *data = calloc((size_t)W * H * 4, 1);
-  CGColorSpaceRef cs = CGImageGetColorSpace(cg);
-  if (!cs) cs = CGColorSpaceCreateDeviceRGB();
+  CGColorSpaceRef cs = CGImageGetColorSpace(cg) ?: CGColorSpaceCreateDeviceRGB();
   CGContextRef ctx = CGBitmapContextCreate(data, W, H, 8, (size_t)W * 4, cs,
                                            kCGImageAlphaPremultipliedLast);
-  if (ctx) {
-    CGContextDrawImage(ctx, CGRectMake(0, 0, W, H), cg);
-    CGContextRelease(ctx);
-  }
-  *out = data; *w = W; *h = H;
+  if (ctx) { CGContextDrawImage(ctx, CGRectMake(0, 0, W, H), cg); CGContextRelease(ctx); }
+  *w = W; *h = H;
+  return data;
 }
 
-static RGBA pxAt(unsigned char *d, int w, int h, double x, double y) {
-  int X = (int)(x * w), Y = (int)(y * h);
-  if (X < 0) X = 0; if (X >= w) X = w - 1;
-  if (Y < 0) Y = 0; if (Y >= h) Y = h - 1;
-  size_t i = ((size_t)Y * w + X) * 4;
-  RGBA p = { d[i], d[i + 1], d[i + 2], d[i + 3] };
-  return p;
+static RGB pxAt(unsigned char *d, int w, int h, int x, int y) {
+  if (x < 0) x = 0; if (x >= w) x = w - 1;
+  if (y < 0) y = 0; if (y >= h) y = h - 1;
+  size_t i = ((size_t)y * w + x) * 4;
+  return (RGB){ d[i], d[i + 1], d[i + 2] };
 }
 
-// màu trung bình trong ô (x0..x1, y0..y1) chuẩn hoá 0..1 của image
-static RGBA avgColor(unsigned char *d, int w, int h, double x0, double y0, double x1, double y1) {
-  int sx = (int)(x0 * w), ex = (int)(x1 * w), sy = (int)(y0 * h), ey = (int)(y1 * h);
-  if (sx < 0) sx = 0; if (ex >= w) ex = w - 1; if (sy < 0) sy = 0; if (ey >= h) ey = h - 1;
-  long r = 0, g = 0, b = 0, n = 0;
-  for (int y = sy; y <= ey; y += 1) for (int x = sx; x <= ex; x += 1) {
-    RGBA p = pxAt(d, w, h, (double)x / w, (double)y / h);
-    r += p.r; g += p.g; b += p.b; n++;
-  }
-  if (!n) return (RGBA){0, 0, 0, 255};
-  return (RGBA){(unsigned char)(r / n), (unsigned char)(g / n), (unsigned char)(b / n), 255};
-}
-
-static void rgbToHsv(RGBA p, double *hh, double *ss, double *vv) {
+static void rgbToHsv(RGB p, double *hh, double *ss, double *vv) {
   double r = p.r / 255.0, g = p.g / 255.0, b = p.b / 255.0;
   double mx = fmax(r, fmax(g, b)), mn = fmin(r, fmin(g, b)), d = mx - mn;
   *vv = mx;
@@ -103,9 +87,66 @@ static void rgbToHsv(RGBA p, double *hh, double *ss, double *vv) {
   *hh = h;
 }
 
-static BOOL isRed(RGBA p)   { double h, s, v; rgbToHsv(p, &h, &s, &v); return s > 0.35 && v > 0.35 && (h < 20 || h > 335); }
-static BOOL isBlue(RGBA p)  { double h, s, v; rgbToHsv(p, &h, &s, &v); return s > 0.30 && v > 0.30 && h > 190 && h < 260; }
-static BOOL isWood(RGBA p)  { return p.r > 110 && p.r < 215 && p.g > 60 && p.g < 165 && p.b > 35 && p.b < 130 && p.r > p.g && p.g > p.b; }
+static BOOL isRedRGB(RGB p)   { double h, s, v; rgbToHsv(p, &h, &s, &v); return s > 0.40 && v > 0.40 && (h < 20 || h > 338); }
+static BOOL isBlueRGB(RGB p)  { double h, s, v; rgbToHsv(p, &h, &s, &v); return s > 0.35 && v > 0.35 && h > 190 && h < 260; }
+static BOOL isGreenRGB(RGB p) { double h, s, v; rgbToHsv(p, &h, &s, &v); return s > 0.45 && v > 0.45 && h > 78 && h < 170; }
+static BOOL isGridRGB(RGB p)  { // lưới xám nhạt trên nền sáng
+  int v = (int)(fmax(p.r, fmax(p.g, p.b)));
+  int mn = (int)(fmin(p.r, fmin(p.g, p.b)));
+  return v > 140 && v < 248 && (v - mn) < 60;
+}
+
+// ---------- dò lưới ----------
+// Tìm 10 đường (hàng/cột) cách đều nhau nhất từ danh sách vị trí đã lọc
+static BOOL pickTen(int *vals, int n, int *out, int maxSpan) {
+  int best = INT_MAX, bi = -1;
+  for (int i = 0; i + 9 < n; i++) {
+    int span = vals[i + 9] - vals[i];
+    if (span <= 0 || span > maxSpan) continue;
+    int mx = 0, mn = INT_MAX;
+    for (int k = 0; k < 9; k++) {
+      int g = vals[i + k + 1] - vals[i + k];
+      if (g > mx) mx = g;
+      if (g < mn) mn = g;
+    }
+    if (mx - mn < best) { best = mx - mn; bi = i; }
+  }
+  if (bi < 0) return NO;
+  for (int k = 0; k < 10; k++) out[k] = vals[bi + k];
+  return YES;
+}
+
+// scan lưới: hàng ngang (full width) và cột dọc (dải giữa màn hình),
+// ngưỡng TƯƠNG ĐỐI theo max — bàn rộng ~94% màn hình nên không dùng ngưỡng tuyệt đối.
+static int scanGridLines(unsigned char *d, int w, int h, BOOL horizontal, int *out, int maxOut) {
+  int scan = horizontal ? h : w;
+  int y0 = 0, y1 = h;
+  if (!horizontal) { y0 = (int)(h * 0.10); y1 = (int)(h * 0.80); }
+  // đếm
+  int *cnt = calloc((size_t)scan, sizeof(int));
+  int mx = 0;
+  for (int i = 0; i < scan; i++) {
+    int c = 0;
+    if (horizontal) {
+      for (int x = 0; x < w; x += 3) if (isGridRGB(pxAt(d, w, h, x, i))) c++;
+    } else {
+      for (int y = y0; y < y1; y += 3) if (isGridRGB(pxAt(d, w, h, i, y))) c++;
+    }
+    cnt[i] = c;
+    if (c > mx) mx = c;
+  }
+  int th = mx * 0.35;
+  if (th < 5) th = 5;
+  int outN = 0;
+  for (int i = 0; i < scan; i++) {
+    if (cnt[i] >= th) {
+      if (outN > 0 && i - out[outN - 1] <= 8) out[outN - 1] = (out[outN - 1] + i) / 2;
+      else if (outN < maxOut) out[outN++] = i;
+    }
+  }
+  free(cnt);
+  return outN;
+}
 
 // ---------- đọc bàn ----------
 + (NSString *)fenFromImage:(UIImage *)img config:(BlocadeConfig *)cfg turnOut:(int *)turnOut myWalls:(int *)myWalls {
@@ -113,116 +154,129 @@ static BOOL isWood(RGBA p)  { return p.r > 110 && p.r < 215 && p.g > 60 && p.g <
   if (myWalls) *myWalls = 10;
   if (!img) return nil;
 
-  unsigned char *d; int w, h;
-  rgbaFromImage(img, &d, &w, &h);
-  CGRect b = cfg.rects.board;
-  if (b.size.width <= 0 || b.size.height <= 0) { free(d); return nil; }
+  int w, h;
+  unsigned char *d = rgbaFromImage(img, &w, &h);
 
-  // 1) quân: tâm mỗi ô
-  int p0 = -1, p1 = -1; // p0 = Đỏ (dưới), p1 = Xanh dương (trên)
-  for (int r = 0; r < 9; r++) {
-    for (int c = 0; c < 9; c++) {
-      double cx = b.origin.x + b.size.width  * (c + 0.5) / 9.0;
-      double cy = b.origin.y + b.size.height * (r + 0.5) / 9.0;
-      RGBA a = avgColor(d, w, h, cx - 0.015, cy - 0.015, cx + 0.015, cy + 0.015);
-      if (isRed(a)) p0 = r * 9 + c;
-      else if (isBlue(a)) p1 = r * 9 + c;
+  // 1) khung bàn: 10 đường ngang + 10 dọc
+  int hs[64], vs[64];
+  int hn = scanGridLines(d, w, h, YES, hs, 64);
+  int vn = scanGridLines(d, w, h, NO, vs, 64);
+  int h10[10], v10[10];
+  int maxSpanY = (int)(h * 0.75), maxSpanX = (int)(w * 0.98);
+  BOOL okH = pickTen(hs, hn, h10, maxSpanY);
+  BOOL okV = pickTen(vs, vn, v10, maxSpanX);
+
+  CGRect board;
+  double cell;
+  if (okH && okV) {
+    board = CGRectMake(v10[0], h10[0], v10[9] - v10[0], h10[9] - h10[0]);
+    cell = board.size.width / 9.0;
+  } else {
+    // dự phòng: rect chuẩn hoá trong config
+    board = CGRectMake(cfg.rects.board.origin.x * w, cfg.rects.board.origin.y * h,
+                       cfg.rects.board.size.width * w, cfg.rects.board.size.height * h);
+    cell = board.size.width / 9.0;
+  }
+  if (board.size.width < 50) { free(d); return nil; }
+
+  // 2) quân: centroid màu trong bàn (mở rộng 15px)
+  double rsx = 0, rsy = 0, bsx = 0, bsy = 0;
+  long rn = 0, bn = 0;
+  int bx0 = (int)board.origin.x, by0 = (int)board.origin.y;
+  int bx1 = (int)CGRectGetMaxX(board), by1 = (int)CGRectGetMaxY(board);
+  for (int y = by0; y <= by1; y += 2) {
+    for (int x = bx0; x <= bx1; x += 2) {
+      RGB p = pxAt(d, w, h, x, y);
+      if (isRedRGB(p)) { rsx += x; rsy += y; rn++; }
+      else if (isBlueRGB(p)) { bsx += x; bsy += y; bn++; }
     }
   }
-  if (p0 < 0 || p1 < 0) {
-    [self log:@"Khong nhan dien du 2 quan (p0=%d p1=%d)", p0, p1];
+  if (rn < 20 || bn < 20) {
+    [self log:@"Khong tim du 2 quan (do=%ld xanh=%ld)", rn, bn];
     free(d);
     return nil;
   }
+  int p0r = (int)((rsy / rn - board.origin.y) / cell); // ô Đỏ
+  int p0c = (int)((rsx / rn - board.origin.x) / cell);
+  int p1r = (int)((bsy / bn - board.origin.y) / cell); // ô Xanh
+  int p1c = (int)((bsx / bn - board.origin.x) / cell);
+  p0r = MAX(0, MIN(8, p0r)); p0c = MAX(0, MIN(8, p0c));
+  p1r = MAX(0, MIN(8, p1r)); p1c = MAX(0, MIN(8, p1c));
+  int p0 = p0r * 9 + p0c, p1 = p1r * 9 + p1c;
+  if (p0 == p1) { free(d); return nil; }
 
-  // 2) tường: gỗ dọc theo cạnh giữa 2 ô
+  // 3) lượt: đốm xanh lá gần quân nào
+  double gsx = 0, gsy = 0; long gn = 0;
+  for (int y = by0; y <= by1; y += 2) {
+    for (int x = bx0; x <= bx1; x += 2) {
+      if (isGreenRGB(pxAt(d, w, h, x, y))) { gsx += x; gsy += y; gn++; }
+    }
+  }
+  int turn = -1;
+  if (gn > 30) {
+    double gx = gsx / gn, gy = gsy / gn;
+    double dR = hypot(gx - rsx / rn, gy - rsy / rn);
+    double dB = hypot(gx - bsx / bn, gy - bsy / bn);
+    turn = dR <= dB ? 0 : 1;
+  }
+  *turnOut = turn;
+
+  // 4) tường: cạnh giữa 2 ô khác hẳn nền bàn
+  // nền bàn = trung bình 4 góc lệch trong 2 ô trống trung tâm
+  RGB bg = { 0, 0, 0 }; long bgN = 0;
+  for (int r = 3; r <= 5; r++) for (int c = 2; c <= 6; c++) {
+    if (r == p0r && c == p0c) continue;
+    if (r == p1r && c == p1c) continue;
+    int cx = bx0 + (int)(cell * (c + 0.5)), cy = by0 + (int)(cell * (r + 0.5));
+    RGB q = pxAt(d, w, h, cx + (int)(cell * 0.22), cy + (int)(cell * 0.22));
+    bg.r += q.r; bg.g += q.g; bg.b += q.b; bgN++;
+  }
+  if (bgN > 0) { bg.r /= bgN; bg.g /= bgN; bg.b /= bgN; }
+
   NSMutableArray *walls = [NSMutableArray array];
+  static const int OFF[5] = { 1, 2, 3, 4, 6 };
   for (int r = 0; r < 8; r++) {
     for (int c = 0; c < 8; c++) {
-      double y = b.origin.y + b.size.height * (r + 1) / 9.0;
-      double x0 = b.origin.x + b.size.width * c / 9.0;
-      double x1 = b.origin.x + b.size.width * (c + 2) / 9.0;
-      // tường ngang H(r,c): kiểm tra 2 đoạn 1/4 mỗi đầu (tránh giao điểm giữa)
-      int woodQ = 0, tot = 0;
+      int xh = bx0 + (int)(cell * (c + 1)), yh = by0 + (int)(cell * (r + 1));
+      // H(r,c): 2 đoạn 1/4 mỗi đầu
+      int hw = 0;
       for (int k = 0; k < 5; k++) {
-        double xq = x0 + b.size.width * (0.15 + 0.15 * k) / 9.0;
-        if (isWood(pxAt(d, w, h, xq, y))) woodQ++;
-        tot++;
-        double xq2 = x1 - b.size.width * (0.15 + 0.15 * k) / 9.0;
-        if (isWood(pxAt(d, w, h, xq2, y))) woodQ++;
-        tot++;
+        RGB a = pxAt(d, w, h, xh - (int)(cell * OFF[k] * 0.18), yh);
+        RGB b2 = pxAt(d, w, h, xh + (int)(cell * OFF[k] * 0.18), yh);
+        if (ABS((int)a.r - bg.r) + ABS((int)a.g - bg.g) + ABS((int)a.b - bg.b) > 60) hw++;
+        if (ABS((int)b2.r - bg.r) + ABS((int)b2.g - bg.g) + ABS((int)b2.b - bg.b) > 60) hw++;
       }
-      if (tot > 0 && woodQ * 10 / tot >= 5) {
-        [walls addObject:[NSString stringWithFormat:@"%@h", [self wallAnchor:r col:c]]];
-      }
-      // tường dọc V(r,c)
-      double x = b.origin.x + b.size.width * (c + 1) / 9.0;
-      double y0 = b.origin.y + b.size.height * r / 9.0;
-      double y1 = b.origin.y + b.size.height * (r + 2) / 9.0;
-      woodQ = 0; tot = 0;
+      if (hw >= 6) [walls addObject:[NSString stringWithFormat:@"%@h", [self wallAnchor:r col:c]]];
+      // V(r,c)
+      int vw = 0;
       for (int k = 0; k < 5; k++) {
-        double yq = y0 + b.size.height * (0.15 + 0.15 * k) / 9.0;
-        if (isWood(pxAt(d, w, h, x, yq))) woodQ++;
-        tot++;
-        double yq2 = y1 - b.size.height * (0.15 + 0.15 * k) / 9.0;
-        if (isWood(pxAt(d, w, h, x, yq2))) woodQ++;
-        tot++;
+        RGB a = pxAt(d, w, h, xh, yh - (int)(cell * OFF[k] * 0.18));
+        RGB b2 = pxAt(d, w, h, xh, yh + (int)(cell * OFF[k] * 0.18));
+        if (ABS((int)a.r - bg.r) + ABS((int)a.g - bg.g) + ABS((int)a.b - bg.b) > 60) vw++;
+        if (ABS((int)b2.r - bg.r) + ABS((int)b2.g - bg.g) + ABS((int)b2.b - bg.b) > 60) vw++;
       }
-      if (tot > 0 && woodQ * 10 / tot >= 5) {
-        [walls addObject:[NSString stringWithFormat:@"%@v", [self wallAnchor:r col:c]]];
-      }
+      if (vw >= 6) [walls addObject:[NSString stringWithFormat:@"%@v", [self wallAnchor:r col:c]]];
     }
   }
 
-  // 3) lượt: vùng chỉ báo nào "sống động" hơn
-  RGBA tR = avgColor(d, w, h, cfg.rects.turnRed.origin.x, cfg.rects.turnRed.origin.y,
-                     cfg.rects.turnRed.origin.x + cfg.rects.turnRed.size.width,
-                     cfg.rects.turnRed.origin.y + cfg.rects.turnRed.size.height);
-  RGBA tB = avgColor(d, w, h, cfg.rects.turnBlue.origin.x, cfg.rects.turnBlue.origin.y,
-                     cfg.rects.turnBlue.origin.x + cfg.rects.turnBlue.size.width,
-                     cfg.rects.turnBlue.origin.y + cfg.rects.turnBlue.size.height);
-  double hR, sR, vR, hB, sB, vB;
-  rgbToHsv(tR, &hR, &sR, &vR);
-  rgbToHsv(tB, &hB, &sB, &vB);
-  double vividR = sR * vR, vividB = sB * vB;
-  if (fabs(vividR - vividB) > 0.05) *turnOut = vividR > vividB ? 0 : 1;
-
-  // 4) tường còn (khay dưới): đếm miếng gỗ trong tray rect
-  if (myWalls) {
-    int cnt = 0;
-    CGRect t = cfg.rects.tray;
-    int rows = 3, cols = 20;
-    for (int i = 0; i < rows; i++) for (int j = 0; j < cols; j++) {
-      double x = t.origin.x + t.size.width * (j + 0.5) / cols;
-      double y = t.origin.y + t.size.height * (i + 0.5) / rows;
-      if (isWood(pxAt(d, w, h, x, y))) cnt++;
-    }
-    // ước lượng số miếng từ tỉ lệ pixel gỗ (cần calibrate)
-    *myWalls = (int)lround(cnt / 8.0);
-    if (*myWalls < 0) *myWalls = 0;
-    if (*myWalls > 10) *myWalls = 10;
-  }
-
+  if (myWalls) *myWalls = 10;
   free(d);
 
   // FEN: p0(Đỏ) p1(Xanh) w0 w1 turn | walls
-  NSString *p0s = [self cellName:p0], *p1s = [self cellName:p1];
   NSString *fen = [NSString stringWithFormat:@"%@ %@ %d %d %d | %@",
-                   p0s, p1s, 10, 10, *turnOut == 1 ? 1 : 0,
+                   [self cellName:p0], [self cellName:p1], 10, 10, turn == 1 ? 1 : 0,
                    [walls componentsJoinedByString:@","]];
+  if (cfg.debug) [self log:@"FEN: %@ (lượt=%d)", fen, turn];
   return fen;
 }
 
-// tên ô: file a-i + rank (9-r)
 + (NSString *)cellName:(int)cell {
   int r = cell / 9, c = cell % 9;
   return [NSString stringWithFormat:@"%c%d", 'a' + c, 9 - r];
 }
 
-// tên rãnh tường (giống moveToText của engine): ô (r+1,c) + h/v
 + (NSString *)wallAnchor:(int)r col:(int)c {
-  int rr = r + 1;
-  return [NSString stringWithFormat:@"%c%d", 'a' + c, 9 - rr];
+  return [NSString stringWithFormat:@"%c%d", 'a' + c, 9 - (r + 1)];
 }
 
 @end
