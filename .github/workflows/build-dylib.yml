@@ -1,0 +1,35 @@
+name: build-dylib
+
+# Build BlocadeBot.dylib (arm64 iOS) trên runner macOS — vì build iOS cần Xcode/SDK.
+# Vào tab Actions -> chạy workflow -> tải artifact BlocadeBot-dylib -> bỏ vào ESign.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'ios/**'
+      - 'src/**'
+      - '.github/workflows/build-dylib.yml'
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Bundle engine (rules+race+eval+search -> engine.cjs)
+        run: node ios/tools/bundle-engine.mjs
+
+      - name: Build dylib
+        run: make -C ios
+
+      - name: Upload BlocadeBot.dylib
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlocadeBot-dylib
+          path: ios/BlocadeBot.dylib

@@ -1,16 +1,21 @@
 // ============================================================================
 //  BlocadeEngineBridge.m — Chạy engine JS của Blocade bên trong JavaScriptCore
 //
-//  - Load engine.js (bundle từ src/*.mjs bằng tools/bundle-engine.mjs)
+//  - Load engine.cjs (bundle từ src/*.mjs bằng tools/bundle-engine.mjs)
 //  - Shim performance.now (JSC không có sẵn)
-//  - computeMoveFromFEN: FEN -> nước đi tốt nhất (chuỗi "e2|score|depth")
+//  - computeMoveFromFEN: FEN -> nước đi tốt nhất (chuỗi "e2|score|depth|ok")
 //
-//  Lưu ý: file này build cùng dylib, cần liên kết JavaScriptCore.framework và
-//  đưa engine.js vào bundle resource.
+//  engine.cjs được nhúng thẳng vào dylib (section __TEXT,__engine) nên không
+//  cần đưa resource vào app bundle — ESign chỉ cần inject 1 file .dylib.
 // ============================================================================
 
 #import <Foundation/Foundation.h>
 #import <JavaScriptCore/JavaScriptCore.h>
+#import <mach-o/getsect.h>
+
+// engine.cjs nhúng vào section __TEXT,__engine khi link (-sectcreate)
+extern const unsigned char _engine_start[] __asm("section$start$__TEXT$__engine");
+extern const unsigned char _engine_end[]   __asm("section$end$__TEXT$__engine");
 
 @interface BlocadeEngineBridge : NSObject
 + (JSContext *)sharedContext;
@@ -35,14 +40,14 @@
       @"if (typeof performance === 'undefined') {"
        "  globalThis.performance = { now: function(){ return Date.now(); } };"
        "}"];
-    NSURL *url = [[NSBundle mainBundle] URLForResource:@"engine" withExtension:@"cjs"];
-    if (!url) {
-      NSLog(@"[BlocadeBot] KHONG TIM THAY engine.cjs trong bundle!");
+    // engine nhúng sẵn trong dylib (section __TEXT,__engine)
+    NSUInteger len = (NSUInteger)(_engine_end - _engine_start);
+    if (len == 0) {
+      NSLog(@"[BlocadeBot] engine section rong!");
       return;
     }
-    NSError *err = nil;
-    NSString *src = [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:&err];
-    if (err) NSLog(@"[BlocadeBot] loi doc engine.cjs: %@", err);
+    NSString *src = [[NSString alloc] initWithBytes:_engine_start length:len encoding:NSUTF8StringEncoding];
+    NSURL *url = [NSURL URLWithString:@"engine.cjs"];
     [ctx evaluateScript:src withSourceURL:url];
   });
   return ctx;
