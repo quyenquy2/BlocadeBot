@@ -22,6 +22,7 @@ static NSString *documentsPath(void) {
   NSArray *lines = [text componentsSeparatedByString:@"\n"];
   NSMutableArray *states = [NSMutableArray array];   // {lineIdx, v, last, cp}
   NSInteger lastV1Line = -1;                          // dòng của state v=1 gần cuối
+  NSInteger lastV0Line = -1;                          // dòng v=0 gần cuối (mốc kết thúc ván trước)
 
   for (NSInteger li = 0; li < lines.count; li++) {
     NSString *l = lines[li];
@@ -37,6 +38,7 @@ static NSString *documentsPath(void) {
                                                         rCp.location - (rLast.location + rLast.length))];
         NSString *cp = [l substringFromIndex:rCp.location + rCp.length];
         int vN = v.intValue, cpN = cp.intValue;
+        if (vN == 0) { lastV0Line = li; continue; }   // reset ván trước
         if (vN > 0 && cpN >= 1 && cpN <= 2) {
           [states addObject:@[ @(li), @(vN), mv ?: @"", @(cpN) ]];
           if (vN == 1) lastV1Line = li;
@@ -56,11 +58,13 @@ static NSString *documentsPath(void) {
   // lượt: cp của state cuối cùng
   *turnOut = [states.lastObject[3] intValue] - 1; // 1->0(Đỏ), 2->1(Xanh)
 
-  // màu local: dòng "sent move" ĐẦU TIÊN TRONG ván hiện tại (phải từ gameStartLine).
-  // Bug cũ: lấy sent move đầu của TOÀN FILE -> ván 2 trở đi bị nhầm màu.
+  // màu local: dòng "sent move" ĐẦU TIÊN TRONG ván hiện tại. Quét từ mốc v=0
+  // (kết thúc ván trước) — vì nước đi ĐẦU TIÊN của ván mới có thể ghi TRƯỚC
+  // dòng v=1 (như ván người chơi đi trước) nên quét từ v=1 sẽ bỏ sót.
   NSInteger gameStartLine = [states[start][0] integerValue];
+  NSInteger scanStart = lastV0Line >= 0 ? lastV0Line : gameStartLine;
   *localOut = -1;
-  for (NSInteger li = gameStartLine; li < lines.count; li++) {
+  for (NSInteger li = scanStart; li < lines.count; li++) {
     NSString *l = lines[li];
     NSRange rs = [l rangeOfString:@"sent move "];
     if (rs.location != NSNotFound) {
