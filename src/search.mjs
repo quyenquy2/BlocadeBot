@@ -753,11 +753,9 @@ export class Searcher {
       const idxs = Array.from(order.subarray(0, nRoot));
       idxs.sort((a, b) => rootScore[b] - rootScore[a]);
       for (let i = 0; i < nRoot; i++) order[i] = idxs[i];
-      // dừng nếu hết thời gian gần như chắc chắn không kịp vòng sau (để caller quyết định)
-      if (performance.now() - t0 > o.timeMs * 0.6 && depth >= completedDepth) {
-        // ước lượng vòng sau tốn ~ 3-4x; nếu đã quá 60% ngân sách, dừng
-        if (o.timeMs > 0 && performance.now() - t0 > o.timeMs * 0.55) break;
-      }
+      // dùng TRỌN ngân sách: chỉ dừng khi vòng sau gần như chắc chắn không kịp;
+      // nếu vòng đang chạy vượt hạn thì negamax tự ném STOP và giữ kết quả vòng trước
+      if (o.timeMs > 0 && performance.now() - t0 > o.timeMs * 0.9) break;
       if (o.nodeLimit > 0 && this.nodes > o.nodeLimit * 0.6) break;
     }
 

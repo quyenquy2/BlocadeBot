@@ -153,9 +153,9 @@ static void readAndDecide(int attempt) {
   [BoardReader log:@"[reload] tap: csv=%d luot=%@ local=%@", csvCount, turn ? @"Xanh" : @"Đỏ",
       local < 0 ? @"?" : (local ? @"Xanh" : @"Đỏ")];
 
-  // Bot LUÔN ở mức mạnh nhất:
-  const NSInteger kTimeMs = 5000; // ngân sách mỗi nước
-  const int kDepth = 20;          // độ sâu tối đa
+  // Bot LUÔN ở mức mạnh nhất (15s/nước — dùng trọn ngân sách):
+  const NSInteger kTimeMs = 15000; // ngân sách mỗi nước
+  const int kDepth = 20;           // độ sâu tối đa
   NSString *best = [BlocadeEngineBridge bestMoveWithTimeMs:kTimeMs depth:kDepth];
   dispatch_async(dispatch_get_main_queue(), ^{ [BlocadeControl setThinking:NO]; });
   g_busy = NO;
