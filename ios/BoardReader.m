@@ -238,24 +238,25 @@ static int scanGridLines(unsigned char *d, int w, int h, BOOL horizontal, int *o
   for (int r = 0; r < 8; r++) {
     for (int c = 0; c < 8; c++) {
       int xh = bx0 + (int)(cell * (c + 1)), yh = by0 + (int)(cell * (r + 1));
-      // H(r,c): 2 đoạn 1/4 mỗi đầu
-      int hw = 0;
+      // H(r,c): yêu cầu CẢ 2 đoạn 1/4 (trái & phải) khác nền — tránh bắt nhầm
+      // tường của ô kế bên (mỗi tường phủ 2 ô nên cạnh kề chỉ dính 1 nửa).
+      int hl = 0, hr = 0;
       for (int k = 0; k < 5; k++) {
         RGB a = pxAt(d, w, h, xh - (int)(cell * OFF[k] * 0.18), yh);
         RGB b2 = pxAt(d, w, h, xh + (int)(cell * OFF[k] * 0.18), yh);
-        if (ABS((int)a.r - bg.r) + ABS((int)a.g - bg.g) + ABS((int)a.b - bg.b) > 60) hw++;
-        if (ABS((int)b2.r - bg.r) + ABS((int)b2.g - bg.g) + ABS((int)b2.b - bg.b) > 60) hw++;
+        if (ABS((int)a.r - bg.r) + ABS((int)a.g - bg.g) + ABS((int)a.b - bg.b) > 60) hl++;
+        if (ABS((int)b2.r - bg.r) + ABS((int)b2.g - bg.g) + ABS((int)b2.b - bg.b) > 60) hr++;
       }
-      if (hw >= 6) [walls addObject:[NSString stringWithFormat:@"%@h", [self wallAnchor:r col:c]]];
-      // V(r,c)
-      int vw = 0;
+      if (hl >= 3 && hr >= 3) [walls addObject:[NSString stringWithFormat:@"%@h", [self wallAnchor:r col:c]]];
+      // V(r,c): cả 2 đoạn trên & dưới
+      int vt = 0, vb = 0;
       for (int k = 0; k < 5; k++) {
         RGB a = pxAt(d, w, h, xh, yh - (int)(cell * OFF[k] * 0.18));
         RGB b2 = pxAt(d, w, h, xh, yh + (int)(cell * OFF[k] * 0.18));
-        if (ABS((int)a.r - bg.r) + ABS((int)a.g - bg.g) + ABS((int)a.b - bg.b) > 60) vw++;
-        if (ABS((int)b2.r - bg.r) + ABS((int)b2.g - bg.g) + ABS((int)b2.b - bg.b) > 60) vw++;
+        if (ABS((int)a.r - bg.r) + ABS((int)a.g - bg.g) + ABS((int)a.b - bg.b) > 60) vt++;
+        if (ABS((int)b2.r - bg.r) + ABS((int)b2.g - bg.g) + ABS((int)b2.b - bg.b) > 60) vb++;
       }
-      if (vw >= 6) [walls addObject:[NSString stringWithFormat:@"%@v", [self wallAnchor:r col:c]]];
+      if (vt >= 3 && vb >= 3) [walls addObject:[NSString stringWithFormat:@"%@v", [self wallAnchor:r col:c]]];
     }
   }
 
