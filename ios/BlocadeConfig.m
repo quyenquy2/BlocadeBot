@@ -9,6 +9,7 @@
 + (instancetype)loadOrCreate {
   BlocadeConfig *c = [[BlocadeConfig alloc] init];
   c.enabled = YES;
+  c.autoPlay = NO;        // mặc định chỉ gợi ý
   c.debug = NO;
   c.myColor = 0;          // mặc định bot cầm Đỏ
   c.timeMs = 800;
@@ -29,6 +30,7 @@
   NSDictionary *d = [NSDictionary dictionaryWithContentsOfFile:plist];
   if (d) {
     if (d[@"enabled"]) c.enabled = [d[@"enabled"] boolValue];
+    if (d[@"autoPlay"]) c.autoPlay = [d[@"autoPlay"] boolValue];
     if (d[@"debug"]) c.debug = [d[@"debug"] boolValue];
     if (d[@"myColor"]) c.myColor = [d[@"myColor"] intValue];
     if (d[@"timeMs"]) c.timeMs = [d[@"timeMs"] doubleValue];
@@ -48,6 +50,7 @@
   NSString *plist = [dir stringByAppendingPathComponent:@"config.plist"];
   NSDictionary *d = @{
     @"enabled": @(self.enabled),
+    @"autoPlay": @(self.autoPlay),
     @"debug": @(self.debug),
     @"myColor": @(self.myColor),
     @"timeMs": @(self.timeMs),

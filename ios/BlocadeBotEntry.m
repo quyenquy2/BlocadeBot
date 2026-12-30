@@ -10,6 +10,7 @@
 #import "BlocadeEngineBridge.h"
 #import "BoardReader.h"
 #import "TapInjector.h"
+#import "HintOverlay.h"
 
 static BlocadeConfig *g_cfg;
 
@@ -90,12 +91,19 @@ static void runLoop(void) {
         CGPoint tap = CGPointZero, wf = CGPointZero, wt = CGPointZero;
         BOOL isWall = NO;
         if (moveToPoints(move, g_cfg, &tap, &wf, &wt, &isWall)) {
-          BOOL ok = isWall ? [TapInjector dragFrom:wf to:wt steps:10] : [TapInjector tapAtPoint:tap];
-          [BoardReader log:@"Di %@ (%@) -> %@", move, isWall ? @"tường" : @"quân", ok ? @"OK" : @"THAT BAI"];
+          if (g_cfg.autoPlay) {
+            BOOL ok = isWall ? [TapInjector dragFrom:wf to:wt steps:10] : [TapInjector tapAtPoint:tap];
+            [BoardReader log:@"[auto] Di %@ (%@) -> %@", move, isWall ? @"tường" : @"quân", ok ? @"OK" : @"THAT BAI"];
+          } else {
+            [HintOverlay updateMoveText:move atPoint:(isWall ? wt : tap) isWall:isWall];
+            [BoardReader log:@"[hint] Goi y: %@", move];
+          }
         }
       }
     } else if (!fen) {
       [BoardReader log:@"Chua nhan dien duoc ban co"];
+    } else {
+      [HintOverlay hide]; // không phải lượt bot -> ẩn gợi ý
     }
   }
 
