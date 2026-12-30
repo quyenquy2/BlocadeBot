@@ -11,7 +11,7 @@
   c.enabled = YES;
   c.autoPlay = NO;        // mặc định chỉ gợi ý
   c.debug = NO;
-  c.myColor = 0;          // mặc định bot cầm Đỏ
+  c.myColor = 1;          // mặc định bot cầm Xanh dương (người chơi trong vs máy)
   c.timeMs = 800;
   c.depth = 8;
   c.pollEvery = 0.6;

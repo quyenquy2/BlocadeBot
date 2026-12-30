@@ -59,7 +59,7 @@ static void attachToScene(UIWindow *win) {
 
 + (void)refresh {
   if (!g_btn || !g_cfg) return;
-  if (g_cfg.debug) {
+  if (g_cfg.enabled && g_cfg.debug) {
     g_btn.backgroundColor = [UIColor colorWithRed:0.10 green:0.45 blue:1 alpha:0.88];
     [g_btn setTitle:@"💡+" forState:UIControlStateNormal];
   } else if (g_cfg.enabled) {
@@ -74,15 +74,13 @@ static void attachToScene(UIWindow *win) {
 
 + (void)tapped {
   if (!g_cfg) return;
-  if (g_cfg.debug) {
+  if (g_cfg.enabled && g_cfg.debug) {      // 💡+ -> 🧱 : tắt
+    g_cfg.enabled = NO;
     g_cfg.debug = NO;
-    g_cfg.enabled = NO;
     [HintOverlay hide];
-  } else if (g_cfg.enabled) {
-    g_cfg.enabled = NO;
-    g_cfg.debug = YES; // chuyển sang chế độ chụp debug để xem vision nhận gì
-    [HintOverlay hide];
-  } else {
+  } else if (g_cfg.enabled) {              // 💡 -> 💡+ : bật + debug (vẫn CHẠY bot)
+    g_cfg.debug = YES;
+  } else {                                 // 🧱 -> 💡 : bật gợi ý
     g_cfg.enabled = YES;
     g_cfg.debug = NO;
   }
