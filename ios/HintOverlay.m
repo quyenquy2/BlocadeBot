@@ -13,6 +13,22 @@ static UILabel *g_label;
 static UIView *g_marker;
 static NSTimer *g_pulse;
 
+// iOS 13+: UIWindow tự tạo phải gắn vào UIWindowScene mới hiển thị được
+static void attachToScene(UIWindow *win) {
+  for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
+    if (s.activationState == UISceneActivationStateUnattached) continue;
+    if ([s isKindOfClass:UIWindowScene.class]) {
+      win.windowScene = (UIWindowScene *)s;
+      return;
+    }
+  }
+  // chưa có scene (khởi động sớm): thử lại sau 0.5s
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)),
+                 dispatch_get_main_queue(), ^{
+    if (g_win) attachToScene(g_win);
+  });
+}
+
 + (void)ensure {
   if (g_win) return;
   CGRect sc = UIScreen.mainScreen.bounds;
@@ -21,6 +37,7 @@ static NSTimer *g_pulse;
   g_win.backgroundColor = UIColor.clearColor;
   g_win.userInteractionEnabled = NO;          // không chặn chạm của người chơi
   g_win.rootViewController = [[UIViewController alloc] init];
+  attachToScene(g_win);
 
   g_label = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 340, 46)];
   g_label.center = CGPointMake(sc.size.width / 2, sc.size.height * 0.90);

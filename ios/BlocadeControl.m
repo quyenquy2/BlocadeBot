@@ -16,6 +16,21 @@ static UIWindow *g_win;
 static UIButton *g_btn;
 static BlocadeConfig *g_cfg;
 
+// iOS 13+: UIWindow tự tạo phải gắn vào UIWindowScene mới hiển thị được
+static void attachToScene(UIWindow *win) {
+  for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
+    if (s.activationState == UISceneActivationStateUnattached) continue;
+    if ([s isKindOfClass:UIWindowScene.class]) {
+      win.windowScene = (UIWindowScene *)s;
+      return;
+    }
+  }
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)),
+                 dispatch_get_main_queue(), ^{
+    if (g_win) attachToScene(g_win);
+  });
+}
+
 + (void)showWithConfig:(BlocadeConfig *)cfg {
   g_cfg = cfg;
   CGRect sc = UIScreen.mainScreen.bounds;
@@ -24,6 +39,7 @@ static BlocadeConfig *g_cfg;
   g_win.backgroundColor = UIColor.clearColor;
   g_win.userInteractionEnabled = YES;
   g_win.rootViewController = [[UIViewController alloc] init];
+  attachToScene(g_win);
   g_win.hidden = NO;
 
   g_btn = [UIButton buttonWithType:UIButtonTypeSystem];
