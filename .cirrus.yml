@@ -1,0 +1,21 @@
+# ============================================================================
+#  Cirrus CI — build BlocadeBot.dylib trên macOS instance (nhanh hơn GitHub
+#  Actions khi runner bị queued lâu). Miễn phí cho public repo.
+#
+#  Cách dùng:
+#    1. Đăng nhập https://cirrus-ci.com bằng GitHub
+#    2. Bật (enable) repo BlocadeBot
+#    3. Vào trang repo trên Cirrus -> Run task -> tải artifact
+# ============================================================================
+
+task:
+  name: build-dylib
+  timeout_in: 30m
+  macos_instance:
+    image: ghcr.io/cirruslabs/macos-ventura-xcode:latest
+  script:
+    - brew install node || true
+    - node ios/tools/bundle-engine.mjs
+    - make -C ios
+  dylib_artifacts:
+    path: ios/BlocadeBot.dylib
