@@ -60,7 +60,7 @@ static void attachToScene(UIWindow *win) {
   [g_btn addTarget:self action:@selector(tapped) forControlEvents:UIControlEventTouchUpInside];
   [g_win addSubview:g_btn];
 
-  // ---- NÚT LẬT BÀN (dưới) — riêng hẳn, tap 1 hoặc 2 lần đều lật ----
+  // ---- NÚT LẬT BÀN (dưới) — CHỈ NHẤN GIỮ để lật (tránh bấm nhầm) ----
   g_flipBtn = [UIButton buttonWithType:UIButtonTypeSystem];
   g_flipBtn.frame = CGRectMake(0, 46, 58, 46);
   g_flipBtn.titleLabel.font = [UIFont boldSystemFontOfSize:15];
@@ -71,13 +71,9 @@ static void attachToScene(UIWindow *win) {
   g_flipBtn.layer.shadowOpacity = 0.35;
   g_flipBtn.layer.shadowRadius = 3;
   g_flipBtn.layer.shadowOffset = CGSizeMake(0, 1);
-  UITapGestureRecognizer *dt = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(flipTapped)];
-  dt.numberOfTapsRequired = 2;
-  UITapGestureRecognizer *st = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(flipTapped)];
-  st.numberOfTapsRequired = 1;
-  [st requireGestureRecognizerToFail:dt];   // giữ double-tap: 2 lần = 1 lần lật
-  [g_flipBtn addGestureRecognizer:dt];
-  [g_flipBtn addGestureRecognizer:st];
+  UILongPressGestureRecognizer *flp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(flipLongPressed:)];
+  flp.minimumPressDuration = 0.6;
+  [g_flipBtn addGestureRecognizer:flp];
   [g_win addSubview:g_flipBtn];
 
   UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(longPressed:)];
@@ -147,9 +143,10 @@ static void attachToScene(UIWindow *win) {
   if (g_reload) g_reload();   // RELOAD ngay (suy nghĩ + gợi ý)
 }
 
-// BẤM NÚT LẬT BÀN (nút ⇅ riêng): lật bàn thủ công — ưu tiên hoàn toàn
+// NHẤN GIỮ NÚT LẬT BÀN (⇅): lật bàn thủ công — ưu tiên hoàn toàn
 // (số + gợi ý + ĐÚNG LƯỢT theo màu đã chọn) cho tới khi sang ván mới.
-+ (void)flipTapped {
++ (void)flipLongPressed:(UILongPressGestureRecognizer *)g {
+  if (g.state != UIGestureRecognizerStateBegan) return;
   if (!g_cfg) return;
   g_cfg.flip = !g_cfg.flip;
   g_cfg.myColor = g_cfg.flip ? 1 : 0;

@@ -17,7 +17,6 @@
 static UIWindow *g_win;
 static UILabel *g_label;
 static UIView *g_marker;
-static UILabel *g_tag;
 static CGRect g_board = {{0.033, 0.222}, {0.938, 0.433}};   // CGRectMake() không phải hằng số compile-time
 static NSMutableArray<UILabel *> *g_labels;
 static BOOL g_flip = NO;
@@ -69,17 +68,6 @@ static CGRect boardPx(void) {
   g_marker.layer.borderWidth = 3;
   g_marker.layer.borderColor = [UIColor colorWithRed:0.25 green:1 blue:0.45 alpha:0.55].CGColor;
   [g_win addSubview:g_marker];
-
-  g_tag = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 110, 26)];
-  g_tag.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.7];
-  g_tag.textColor = [UIColor colorWithRed:0.6 green:1 blue:0.6 alpha:1];
-  g_tag.font = [UIFont boldSystemFontOfSize:16];
-  g_tag.textAlignment = NSTextAlignmentCenter;
-  g_tag.layer.cornerRadius = 8;
-  g_tag.layer.masksToBounds = YES;
-  g_tag.layer.borderWidth = 1;
-  g_tag.layer.borderColor = UIColor.greenColor.CGColor;
-  [g_win addSubview:g_tag];
 
   [self layoutLabels];
 }
@@ -135,10 +123,6 @@ static CGRect boardPx(void) {
 + (void)showHintMove:(NSString *)move to:(CGPoint)to isWall:(BOOL)isWall {
   [self ensure];
   g_label.text = [NSString stringWithFormat:@"💡 %@", move];
-  g_tag.text = move;
-  g_tag.hidden = NO;
-  g_tag.alpha = 0.9;
-  g_tag.center = CGPointMake(to.x, MAX(30, to.y - 30));
 
   if (isWall) {
     // thanh theo HƯỚNG tường: ngang = rộng 2 ô, dọc = cao 2 ô (đúng footprint)
@@ -169,7 +153,6 @@ static CGRect boardPx(void) {
 + (void)hide {
   g_label.text = @"";
   g_marker.hidden = YES;
-  g_tag.hidden = YES;
 }
 
 @end

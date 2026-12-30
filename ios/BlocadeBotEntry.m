@@ -55,7 +55,9 @@ static BOOL moveToPoints(NSString *move, BlocadeConfig *cfg,
     int c = [move characterAtIndex:0] - 'a';
     int rank = [move characterAtIndex:1] - '0';
     unichar o = [move characterAtIndex:2];
-    if (c < 0 || c > 7 || rank < 2 || rank > 8) return NO;
+    // tường hợp lệ rank 1..8 (engine không sinh rank 9); rank 1 rất hay gặp
+    // (chặn quân đối thủ ở hàng 1) — trước đây cấm rank<2 nên không hiện hint!
+    if (c < 0 || c > 7 || rank < 1 || rank > 8) return NO;
     int anchorRow = 9 - rank;
     *isWall = YES;
     // Tâm marker = đúng TÂM của tường: ngang -> nằm trên đường giữa 2 hàng,

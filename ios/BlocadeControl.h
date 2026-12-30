@@ -7,8 +7,8 @@
 //  - Spinner  : bot đang suy nghĩ
 //  - NHẤN GIỮ : bật/tắt bot
 //  NÚT DƯỚI (⇅) — lật bàn:
-//  - BẤM (1 hoặc 2 lần) = lật bàn 180° (số + gợi ý xoay theo), nền XANH DƯƠNG
-//    sáng khi đang lật, XÁM khi bình thường
+//  - NHẤN GIỮ = lật bàn 180° (số + gợi ý xoay theo), nền XANH DƯƠNG sáng khi
+//    đang lật, XÁM khi bình thường (chỉ nhấn giữ để tránh bấm nhầm)
 //  KÉO nút = đổi vị trí (di cả 2 nút)
 // ============================================================================
 
