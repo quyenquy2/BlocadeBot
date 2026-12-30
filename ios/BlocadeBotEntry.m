@@ -119,8 +119,13 @@ static void thinkOnce(void) {
   NSString *best = [BlocadeEngineBridge bestMoveWithTimeMs:kTimeMs depth:kDepth];
   dispatch_async(dispatch_get_main_queue(), ^{ [BlocadeControl setThinking:NO]; });
 
-  if (![sync isEqualToString:@"OK"] && ![sync isEqualToString:@"RESET"] && ![sync isEqualToString:@"TRUNC"]) {
-    [BoardReader log:@"[reload] SYNC LỖI: %@ (csv=%d)", sync, csvCount];
+  BOOL syncOk = [sync isEqualToString:@"OK"] || [sync isEqualToString:@"RESET"] || [sync isEqualToString:@"TRUNC"];
+  if (!syncOk) {
+    // state không đáng tin (nước lạ/không hiểu) — KHÔNG gợi ý từ state cũ kẻo
+    // gợi ý kẹt mãi một nước; chỉ log để chẩn đoán.
+    [BoardReader log:@"[reload] SYNC LỖI: %@ (csv=%d) — bo qua, khong goi y tu state cu", sync, csvCount];
+    dispatch_async(dispatch_get_main_queue(), ^{ [HintOverlay hide]; });
+    return;
   }
 
   NSArray *parts = [best componentsSeparatedByString:@"|"];

@@ -71,7 +71,9 @@ static NSString *documentsPath(void) {
     *localOut = firstSentRow <= 4 ? 1 : 0; // hàng thấp (phía trên) = Xanh dương
   }
 
-  // nước đi: đổi hX->Xh, vX->Xv; bỏ trùng liên tiếp
+  // nước đi: đổi tường hX->Xh, vX->Xv — CHỈ khi là tường (3 ký tự: h/v + ô).
+  // Lưu ý: nước quân tới cột h (h1..h9, 2 ký tự) KHÔNG được đổi — đây là bug
+  // khiến state bot quay lui và gợi ý kẹt mãi một nước (ERR|1h).
   NSMutableArray *moves = [NSMutableArray array];
   NSString *prev = @"";
   for (NSInteger i = start; i < states.count; i++) {
@@ -79,7 +81,7 @@ static NSString *documentsPath(void) {
     if (mv.length == 0) continue;
     NSString *out = mv;
     unichar c0 = [mv characterAtIndex:0];
-    if (c0 == 'h' || c0 == 'v') {
+    if (mv.length >= 3 && (c0 == 'h' || c0 == 'v')) {
       out = [NSString stringWithFormat:@"%@%c", [mv substringFromIndex:1], c0];
     }
     if ([out isEqualToString:prev]) continue;
