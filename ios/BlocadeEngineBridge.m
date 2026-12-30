@@ -79,6 +79,30 @@ extern const unsigned char _engine_end[]   __asm("section$end$__TEXT$__engine");
   return [v toString];
 }
 
++ (NSString *)computeMoveFromLogCSV:(NSString *)csv
+                            timeMs:(NSInteger)timeMs
+                             depth:(NSInteger)depth {
+  JSContext *ctx = [self sharedContext];
+  NSString *script =
+    [NSString stringWithFormat:
+      @"(function(){"
+       "  var api = globalThis.__BlocadeBot;"
+       "  var p = api.newGame();"
+       "  var list = %@.split(',').filter(function(s){return s;});"
+       "  for (var i=0;i<list.length;i++){"
+       "    var mv = api.parseMove(list[i]);"
+       "    if (mv < 0) return 'ERR|' + list[i];"
+       "    if (api.legalMoves(p).indexOf(mv) < 0) return 'ILLEGAL|' + list[i] + '|' + api.posToFen(p);"
+       "    api.makeMove(p, mv);"
+       "  }"
+       "  var r = api.findBestMove(p, { timeMs: %ld, maxDepth: %ld });"
+       "  var ok = api.legalMoves(p).indexOf(r.move) >= 0;"
+       "  return api.moveToText(r.move) + '|' + r.score + '|' + r.depth + '|' + (ok ? 1 : 0) + '|' + p.turn;"
+       "})()",
+      [self jsString:csv], (long)timeMs, (long)depth];
+  return [[ctx evaluateScript:script] toString];
+}
+
 + (NSString *)legalMovesFromFEN:(NSString *)fen {
   JSContext *ctx = [self sharedContext];
   NSString *script =

@@ -8,7 +8,8 @@
 #import <UIKit/UIKit.h>
 #import "BlocadeConfig.h"
 #import "BlocadeEngineBridge.h"
-#import "BoardReader.h"
+#import "GameLogReader.h"
+#import "BoardReader.h"   // chỉ dùng hàm log
 #import "TapInjector.h"
 #import "HintOverlay.h"
 #import "BlocadeControl.h"
@@ -82,38 +83,40 @@ static void runLoop(void) {
     return;
   }
 
-  UIImage *img = [BoardReader snapshot];
-  if (!img) {
-    [BoardReader log:@"Khong chup duoc man hinh"];
-  } else {
-    if (g_cfg.debug) [BoardReader saveDebugImage:img name:@"last_board.png"];
+  // Đọc trạng thái từ log nội bộ của app (chính xác 100% — chỉ có khi chơi ONLINE)
+  NSString *csv = nil;
+  int turn = -1, local = -1;
+  [GameLogReader readMovesCSV:&csv turnOut:&turn localOut:&local];
 
-    int turn = -1, myWalls = 10;
-    NSString *fen = [BoardReader fenFromImage:img config:g_cfg turnOut:&turn myWalls:&myWalls];
-    if (fen && turn == g_cfg.myColor) {
-      NSString *fenAdj = (g_cfg.myColor == 0 && myWalls >= 0 && myWalls <= 10)
-                       ? fenWithWalls(fen, myWalls) : fen;
-      NSString *res = [BlocadeEngineBridge computeMoveFromFEN:fenAdj timeMs:g_cfg.timeMs depth:g_cfg.depth];
-      // res = "moveText|score|depth|ok"
+  if (!csv || csv.length == 0 || turn < 0) {
+    [BoardReader log:@"Chua co data game trong log (can choi ONLINE) hoac dang o menu"];
+  } else {
+    // màu người chơi cục bộ: tự nhận từ log, fallback theo config
+    int myTurn = local >= 0 ? local : g_cfg.myColor;
+    if (turn == myTurn) {
+      NSString *res = [BlocadeEngineBridge computeMoveFromLogCSV:csv timeMs:g_cfg.timeMs depth:g_cfg.depth];
       NSArray *parts = [res componentsSeparatedByString:@"|"];
-      if (parts.count >= 4 && [parts[3] isEqualToString:@"1"]) {
+      if (parts.count >= 5 && [parts[3] isEqualToString:@"1"]) {
         NSString *move = parts[0];
-        CGPoint tap = CGPointZero, wf = CGPointZero, wt = CGPointZero;
-        BOOL isWall = NO;
-        if (moveToPoints(move, g_cfg, &tap, &wf, &wt, &isWall)) {
-          if (g_cfg.autoPlay) {
-            BOOL ok = isWall ? [TapInjector dragFrom:wf to:wt steps:10] : [TapInjector tapAtPoint:tap];
-            [BoardReader log:@"[auto] Di %@ (%@) -> %@", move, isWall ? @"tường" : @"quân", ok ? @"OK" : @"THAT BAI"];
-          } else {
-            [HintOverlay updateMoveText:move atPoint:(isWall ? wt : tap) isWall:isWall];
-            [BoardReader log:@"[hint] Goi y: %@ (lượt=%d)", move, turn];
+        int engineTurn = [parts[4] intValue];
+        if (engineTurn == myTurn) {
+          CGPoint tap = CGPointZero, wf = CGPointZero, wt = CGPointZero;
+          BOOL isWall = NO;
+          if (moveToPoints(move, g_cfg, &tap, &wf, &wt, &isWall)) {
+            if (g_cfg.autoPlay) {
+              BOOL ok = isWall ? [TapInjector dragFrom:wf to:wt steps:10] : [TapInjector tapAtPoint:tap];
+              [BoardReader log:@"[auto] Di %@ -> %@", move, ok ? @"OK" : @"THAT BAI"];
+            } else {
+              [HintOverlay updateMoveText:move atPoint:(isWall ? wt : tap) isWall:isWall];
+              [BoardReader log:@"[hint] %@ (lượt %@) moves=%ld", move, engineTurn ? @"Xanh" : @"Đỏ", (long)([csv length] ? [csv componentsSeparatedByString:@","].count : 0)];
+            }
           }
         }
+      } else {
+        [BoardReader log:@"log/engine: %@", res];
       }
-    } else if (!fen) {
-      [BoardReader log:@"Chua nhan dien duoc ban co"];
     } else {
-      [HintOverlay hide]; // không phải lượt bot -> ẩn gợi ý
+      [HintOverlay hide]; // chưa tới lượt người chơi cục bộ
     }
   }
 

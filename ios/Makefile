@@ -24,7 +24,7 @@ LDFLAGS := -dynamiclib \
            -Wl,-sectcreate,__TEXT,__engine,engine.cjs \
            -install_name @executable_path/BlocadeBot.dylib
 
-OBJS := BlocadeBotEntry.o BlocadeEngineBridge.o BoardReader.o TapInjector.o HintOverlay.o BlocadeControl.o BlocadeConfig.o
+OBJS := BlocadeBotEntry.o BlocadeEngineBridge.o BoardReader.o TapInjector.o HintOverlay.o BlocadeControl.o GameLogReader.o BlocadeConfig.o
 
 all: BlocadeBot.dylib
 
