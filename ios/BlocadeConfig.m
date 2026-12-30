@@ -48,6 +48,8 @@
     if (d[@"turnBlue"]) { rr.turnBlue = CGRectFromString(d[@"turnBlue"]); }
     c.rects = rr;
   }
+  // flip mặc định theo màu đã biết (màu Xanh dương -> lật bàn 180°)
+  c.flip = (c.myColor == 1);
   return c;
 }
 
@@ -60,6 +62,7 @@
     @"autoPlay": @(self.autoPlay),
     @"debug": @(self.debug),
     @"myColor": @(self.myColor),
+    @"flip": @(self.flip),
     @"timeMs": @(self.timeMs),
     @"depth": @(self.depth),
     @"pollEvery": @(self.pollEvery),

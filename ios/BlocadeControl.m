@@ -83,10 +83,10 @@ static void attachToScene(UIWindow *win) {
     g_btn.backgroundColor = [UIColor colorWithWhite:0.22 alpha:0.85];                     // ĐEN = tắt
   }
   if (thinking) {
-    g_btn.titleLabel.text = @"";
+    [g_btn setTitle:@"" forState:UIControlStateNormal];
     g_btn.titleLabel.alpha = 0;
   } else {
-    g_btn.titleLabel.text = @"↻"; // reload
+    [g_btn setTitle:@"↻" forState:UIControlStateNormal]; // reload
     g_btn.titleLabel.alpha = 1;
   }
   g_btn.titleLabel.textColor = UIColor.whiteColor;
@@ -99,18 +99,15 @@ static void attachToScene(UIWindow *win) {
   [self refresh];
 }
 
-+ (void)setStuck:(BOOL)stuck { /* bỏ: chỉ dùng 2 màu nền */ }
-
 + (void)tapped {
   if (!g_cfg) return;
-  if (g_cfg.enabled) {
-    if (g_reload) g_reload();   // RELOAD ngay
-  } else {
+  if (!g_cfg.enabled) {
     g_cfg.enabled = YES;
     [g_cfg save];
+    [HintOverlay setVisible:YES]; // bật -> hiện lại số + khung gợi ý
     [self refresh];
-    if (g_reload) g_reload();   // bật xong reload luôn
   }
+  if (g_reload) g_reload();   // RELOAD ngay (suy nghĩ + gợi ý)
 }
 
 + (void)longPressed:(UILongPressGestureRecognizer *)g {
@@ -118,7 +115,8 @@ static void attachToScene(UIWindow *win) {
   if (!g_cfg) return;
   g_cfg.enabled = !g_cfg.enabled;
   [g_cfg save];
-  if (!g_cfg.enabled) [HintOverlay hide];
+  if (g_cfg.enabled) [HintOverlay setVisible:YES]; // bật -> hiện số + khung gợi ý
+  else [HintOverlay setVisible:NO];                // tắt -> ẩn hết
   [self refresh];
 }
 

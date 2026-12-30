@@ -1,11 +1,11 @@
 // ============================================================================
-//  BlocadeBotEntry.m — Điểm vào dylib + vòng điều khiển bot (LOG-BASED, online)
+//  BlocadeBotEntry.m — Điểm vào dylib (LOG-BASED, online, THỦ CÔNG)
 //
-//  Pipeline (chạy trên queue nền, không block UI):
-//    đọc barricade-debug-current.log -> csv nước đi
-//    -> bcSync (dựng bàn tăng dần, chịu log truncate)
-//    -> bcBest (search mạnh nhất mặc định) -> hiện gợi ý nếu tới lượt local
-//  Nút nổi: tap = reload ngay · nhấn giữ = bật/tắt · kéo = đổi vị trí.
+//  CHẾ ĐỘ THỦ CÔNG: bot KHÔNG tự suy nghĩ. Chỉ khi người dùng BẤM NÚT RELOAD
+//  mới đọc log -> dựng bàn -> search -> hiện gợi ý tại ô cần đánh.
+//  Nút nổi: tap = reload (suy nghĩ + gợi ý) · nhấn giữ = bật/tắt · kéo = vị trí.
+//  Toạ độ tự lật 180° khi người chơi là Xanh dương (app xoay bàn cho quân
+//  mình luôn ở dưới) — nên đánh số và gợi ý luôn đúng chiều.
 // ============================================================================
 
 #import <UIKit/UIKit.h>
@@ -19,13 +19,9 @@
 
 static BlocadeConfig *g_cfg;
 static dispatch_queue_t g_botQ;
-static int g_lastCsvCount = -1;
-static int g_lastTurn = -1;
-
-static void scheduleNext(void);
 
 // ---------------------------------------------------------------------------
-// Chuyển nước đi -> điểm tap (px) hoặc cặp điểm kéo tường (px)
+// Toạ độ: engine (r,c) -> điểm màn hình (px), tự lật khi người chơi là Xanh
 // ---------------------------------------------------------------------------
 static CGRect boardScreenRect(BlocadeConfig *cfg) {
   CGRect sc = UIScreen.mainScreen.bounds;
@@ -34,24 +30,24 @@ static CGRect boardScreenRect(BlocadeConfig *cfg) {
                     b.size.width * sc.size.width, b.size.height * sc.size.height);
 }
 
-static CGPoint cellToPoint(int cell, BlocadeConfig *cfg) {
+// u,v theo chuẩn hoá 0..1 (engine: u=0 trái, v=0 trên). Nếu flip (Xanh dương)
+// thì lật 180°: u=1-u, v=1-v — vì app xoay bàn để quân mình luôn ở dưới.
+static CGPoint normToPoint(CGFloat u, CGFloat v, BlocadeConfig *cfg) {
   CGRect b = boardScreenRect(cfg);
-  int r = cell / 9, c = cell % 9;
-  return CGPointMake(b.origin.x + b.size.width * (c + 0.5) / 9.0,
-                     b.origin.y + b.size.height * (r + 0.5) / 9.0);
+  if (cfg.flip) { u = 1 - u; v = 1 - v; }
+  return CGPointMake(b.origin.x + b.size.width * u,
+                     b.origin.y + b.size.height * v);
 }
 
 static BOOL moveToPoints(NSString *move, BlocadeConfig *cfg,
                          CGPoint *tap, CGPoint *wallFrom, CGPoint *wallTo, BOOL *isWall) {
-  CGRect b = boardScreenRect(cfg);
   *isWall = NO;
   if (move.length == 2) {
     int c = [move characterAtIndex:0] - 'a';
     int rank = [move characterAtIndex:1] - '0';
     if (c < 0 || c > 8 || rank < 1 || rank > 9) return NO;
     int r = 9 - rank;
-    tap->x = b.origin.x + b.size.width  * (c + 0.5) / 9.0;
-    tap->y = b.origin.y + b.size.height * (r + 0.5) / 9.0;
+    *tap = normToPoint((c + 0.5) / 9.0, (r + 0.5) / 9.0, cfg);
     return YES;
   }
   if (move.length == 3) {
@@ -62,11 +58,9 @@ static BOOL moveToPoints(NSString *move, BlocadeConfig *cfg,
     int anchorRow = 9 - rank;
     *isWall = YES;
     if (o == 'h') {
-      wallTo->x = b.origin.x + b.size.width * (c + 1) / 9.0;
-      wallTo->y = b.origin.y + b.size.height * anchorRow / 9.0;
+      *wallTo = normToPoint((c + 1) / 9.0, anchorRow / 9.0, cfg);
     } else {
-      wallTo->x = b.origin.x + b.size.width * (c + 1) / 9.0;
-      wallTo->y = b.origin.y + b.size.height * (anchorRow - 0.5) / 9.0;
+      *wallTo = normToPoint((c + 1) / 9.0, (anchorRow - 0.5) / 9.0, cfg);
     }
     CGRect t = cfg.rects.tray;
     wallFrom->x = t.origin.x + t.size.width * (o == 'h' ? 0.2 : 0.8);
@@ -77,36 +71,47 @@ static BOOL moveToPoints(NSString *move, BlocadeConfig *cfg,
 }
 
 // ---------------------------------------------------------------------------
-// Vòng điều khiển (chạy trên g_botQ)
+// Cập nhật màu người chơi cục bộ (từ log) -> lật toạ độ + đánh số đúng chiều
 // ---------------------------------------------------------------------------
-static void runLoop(void) {
-  if (!g_cfg.enabled) {
-    dispatch_async(dispatch_get_main_queue(), ^{ [HintOverlay setVisible:NO]; });
-    scheduleNext();
-    return;
+static void updateLocalColor(int local) {
+  if (local < 0) return;
+  if (g_cfg.myColor != local || g_cfg.flip != (local == 1)) {
+    g_cfg.myColor = local;
+    g_cfg.flip = (local == 1);
+    [g_cfg save];
+    dispatch_async(dispatch_get_main_queue(), ^{ [HintOverlay setFlip:g_cfg.flip]; });
   }
-  dispatch_async(dispatch_get_main_queue(), ^{ [HintOverlay setVisible:YES]; });
+}
+
+// ---------------------------------------------------------------------------
+// Suy nghĩ 1 lần (chỉ gọi khi bấm nút reload). Chạy trên g_botQ.
+// ---------------------------------------------------------------------------
+static void thinkOnce(void) {
+  if (!g_cfg.enabled) return;
 
   NSString *csv = nil;
   int turn = -1, local = -1;
   [GameLogReader readMovesCSV:&csv turnOut:&turn localOut:&local];
+  updateLocalColor(local);
 
   if (!csv || csv.length == 0 || turn < 0) {
-    if (g_lastCsvCount != 0) {
-      g_lastCsvCount = 0; g_lastTurn = -1;
-      [BoardReader log:@"[poll] CHUA co data game trong log — phai dang choi ONLINE (khong phai vs may)"];
-    }
+    [BoardReader log:@"[reload] CHUA co data game trong log — phai dang choi ONLINE (khong phai vs may)"];
     dispatch_async(dispatch_get_main_queue(), ^{ [HintOverlay hide]; });
-    scheduleNext();
     return;
   }
-  int csvCount = (int)[csv componentsSeparatedByString:@","].count;
-  if (csvCount != g_lastCsvCount || turn != g_lastTurn) {
-    g_lastCsvCount = csvCount; g_lastTurn = turn;
-    [BoardReader log:@"[poll] csv=%d luot=%@ local=%@", csvCount, turn ? @"Xanh" : @"Đỏ", local < 0 ? @"?" : (local ? @"Xanh" : @"Đỏ")];
+
+  int myTurn = local >= 0 ? local : g_cfg.myColor;
+  if (turn != myTurn) {
+    [BoardReader log:@"[reload] chua toi luot ban (dang luot %@)", turn ? @"Xanh" : @"Đỏ"];
+    dispatch_async(dispatch_get_main_queue(), ^{ [HintOverlay hide]; });
+    return;
   }
 
-  // dựng bàn tăng dần + search (nặng — ở nền). Bot LUÔN ở mức mạnh nhất:
+  int csvCount = (int)[csv componentsSeparatedByString:@","].count;
+  [BoardReader log:@"[reload] csv=%d luot=%@ local=%@", csvCount, turn ? @"Xanh" : @"Đỏ",
+      local < 0 ? @"?" : (local ? @"Xanh" : @"Đỏ")];
+
+  // Bot LUÔN ở mức mạnh nhất:
   const NSInteger kTimeMs = 5000; // ngân sách mỗi nước
   const int kDepth = 20;          // độ sâu tối đa
   dispatch_async(dispatch_get_main_queue(), ^{ [BlocadeControl setThinking:YES]; });
@@ -115,14 +120,7 @@ static void runLoop(void) {
   dispatch_async(dispatch_get_main_queue(), ^{ [BlocadeControl setThinking:NO]; });
 
   if (![sync isEqualToString:@"OK"] && ![sync isEqualToString:@"RESET"] && ![sync isEqualToString:@"TRUNC"]) {
-    [BoardReader log:@"[poll] SYNC LỖI: %@ (csv=%d)", sync, csvCount];
-  }
-
-  int myTurn = local >= 0 ? local : g_cfg.myColor;
-  if (turn != myTurn) {
-    dispatch_async(dispatch_get_main_queue(), ^{ [HintOverlay hide]; });
-    scheduleNext();
-    return;
+    [BoardReader log:@"[reload] SYNC LỖI: %@ (csv=%d)", sync, csvCount];
   }
 
   NSArray *parts = [best componentsSeparatedByString:@"|"];
@@ -137,30 +135,21 @@ static void runLoop(void) {
           BOOL ok = isWall ? [TapInjector dragFrom:wf to:wt steps:10] : [TapInjector tapAtPoint:tap];
           [BoardReader log:@"[auto] %@ -> %@", move, ok ? @"OK" : @"THAT BAI"];
         } else {
-          int fromCell = parts.count >= 7 ? [parts[6] intValue] : -1;
-          CGPoint from = fromCell >= 0 ? cellToPoint(fromCell, g_cfg) : CGPointZero;
           CGPoint pt = isWall ? wt : tap;
           dispatch_async(dispatch_get_main_queue(), ^{
-            [HintOverlay showHintMove:move from:from to:pt isWall:isWall];
+            [HintOverlay showHintMove:move to:pt isWall:isWall];
           });
-          [BoardReader log:@"[hint] %@ (lượt %@, sync=%@, csv=%ld, from=%d)", move,
-              engineTurn ? @"Xanh" : @"Đỏ", sync, (long)[csv componentsSeparatedByString:@","].count, fromCell];
+          [BoardReader log:@"[hint] %@ (luot %@, sync=%@, csv=%d)", move,
+              engineTurn ? @"Xanh" : @"Đỏ", sync, csvCount];
         }
       }
     } else {
       dispatch_async(dispatch_get_main_queue(), ^{ [HintOverlay hide]; });
     }
   } else {
-    [BoardReader log:@"[poll] best khong ok: %@ (sync=%@)", best, sync];
+    [BoardReader log:@"[reload] best khong ok: %@ (sync=%@)", best, sync];
     dispatch_async(dispatch_get_main_queue(), ^{ [HintOverlay hide]; });
   }
-
-  scheduleNext();
-}
-
-static void scheduleNext(void) {
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(g_cfg.pollEvery * NSEC_PER_SEC)),
-                 g_botQ, ^{ runLoop(); });
 }
 
 __attribute__((constructor))
@@ -169,12 +158,13 @@ static void BlocadeBotEntry(void) {
   g_botQ = dispatch_queue_create("blocade.bot", DISPATCH_QUEUE_SERIAL);
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
     [BlocadeControl setReloadHandler:^{
-      // tap nút khi đang bật = reload ngay
-      dispatch_async(g_botQ, ^{ runLoop(); });
+      // bấm nút = suy nghĩ + gợi ý NGAY (thủ công, không tự chạy)
+      dispatch_async(g_botQ, ^{ thinkOnce(); });
     }];
     [BlocadeControl showWithConfig:g_cfg];
     [HintOverlay configureBoard:g_cfg.rects.board]; // vẽ toạ độ a-i / 1-9 quanh bàn
-    [BoardReader log:@"Bot khoi dong (enabled=%d debug=%d)", g_cfg.enabled, g_cfg.debug];
-    runLoop();
+    [HintOverlay setFlip:g_cfg.flip];
+    [HintOverlay setVisible:g_cfg.enabled];
+    [BoardReader log:@"Bot khoi dong (enabled=%d myColor=%d flip=%d)", g_cfg.enabled, g_cfg.myColor, g_cfg.flip];
   });
 }

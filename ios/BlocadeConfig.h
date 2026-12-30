@@ -21,6 +21,7 @@ typedef struct {
 @property (nonatomic) BOOL autoPlay;    // NO = chỉ gợi ý (overlay), YES = tự đi
 @property (nonatomic) BOOL debug;       // lưu screenshot + log?
 @property (nonatomic) int myColor;      // 0 = Đỏ (dưới, đi lên), 1 = Xanh dương
+@property (nonatomic) BOOL flip;              // YES = người chơi Xanh dương (lật toạ độ 180°)
 @property (nonatomic) double timeMs;    // ngân sách search
 @property (nonatomic) int depth;        // max depth
 @property (nonatomic) double pollEvery; // giây giữa các lần đọc bàn
