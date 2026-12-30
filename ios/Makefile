@@ -32,7 +32,7 @@ all: BlocadeBot.dylib
 	$(CC) $(CFLAGS) -c $< -o $@
 
 BlocadeBot.dylib: $(OBJS) engine.cjs
-	$(CC) -o $@ $^ $(LDFLAGS)
+	$(CC) -o $@ $(OBJS) $(LDFLAGS)
 
 engine.cjs: tools/bundle-engine.mjs ../src/rules.mjs ../src/race.mjs ../src/eval.mjs ../src/search.mjs
 	node tools/bundle-engine.mjs

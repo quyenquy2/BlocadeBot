@@ -70,7 +70,7 @@ extern const unsigned char _engine_end[]   __asm("section$end$__TEXT$__engine");
        "    var base = st.csv ? st.csv.split(',') : [];"
        "    if (newM.length === 0) { return base.length > 0 ? 'TRUNC' : 'OK'; }"
        "    if (newM.length < base.length && newM.every(function(m,i){ return m === base[i]; })) {"
-       "      return 'TRUNC'; // log rotate -> giu state, cho duoi kip"
+       "      return 'TRUNC'; /* log rotate -> giu state, cho duoi kip */"
        "    }"
        "    var common = 0;"
        "    while (common < newM.length && common < base.length && newM[common] === base[common]) common++;"

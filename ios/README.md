@@ -32,6 +32,22 @@ Barricade.app
 4. Ký toàn bộ bằng p12 + provisioning profile của bạn
 5. Cài qua TrollStore hoặc Sideloadly
 
+## Build trên Linux (không cần macOS/Xcode)
+
+```bash
+./ios/build-linux.sh          # -> ios/BlocadeBot.dylib
+```
+
+- Cần `clang` + `ld64.lld` (Android NDK r26+ có sẵn, hoặc `sudo apt install clang lld`),
+  `node` ≥ 18 và `curl`/`tar`/`xz`.
+- Lần đầu script tự tải iOS SDK (`iPhoneOS16.5.sdk` từ `theos/sdks`) về
+  `~/.cache/ios-sdk`; có thể chỉ định SDK khác bằng `IOS_SDK=/duong/dan/iPhoneOSXX.sdk`.
+- Kết quả là Mach-O arm64 động (`minos 15.1`), `engine.cjs` nhúng trong
+  `__TEXT,__engine`, đã ký ad-hoc (`LC_CODE_SIGNATURE`) — ESign/Sideloadly sẽ ký
+  lại bằng p12 của bạn khi inject.
+- Workflow `.github/workflows/build-dylib.yml` cũng build trên `ubuntu-latest`
+  (không phụ thuộc runner macOS).
+
 ## Test engine bundle (chạy được ngay trên Node/máy thường)
 
 ```bash

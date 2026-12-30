@@ -3,6 +3,7 @@
 // ============================================================================
 
 #import "BlocadeConfig.h"
+#import <UIKit/UIKit.h>   // CGRectFromString / NSStringFromCGRect
 
 @implementation BlocadeConfig
 
@@ -18,10 +19,13 @@
   // Toạ độ mặc định (chuẩn hoá 0..1) — đo từ screenshot thật (iPhone 16 Plus,
   // theme sáng): bàn vuông x[36-1246] y[616-1826] trong ảnh 1290x2796.
   // BoardReader tự dò lưới 9×9 trước; rect này chỉ là dự phòng.
-  c.rects.board = CGRectMake(0.033, 0.222, 0.938, 0.433);
-  c.rects.tray = CGRectMake(0.10, 0.91, 0.80, 0.05);
-  c.rects.turnRed = CGRectMake(0.0, 0.0, 0.0, 0.0);   // lượt được dò bằng vòng xanh lá
-  c.rects.turnBlue = CGRectMake(0.0, 0.0, 0.0, 0.0);
+  // struct trả về từ property không phải lvalue trong C -> phải gán qua biến tạm
+  BlocadeRects rects;
+  rects.board = CGRectMake(0.033, 0.222, 0.938, 0.433);
+  rects.tray = CGRectMake(0.10, 0.91, 0.80, 0.05);
+  rects.turnRed = CGRectMake(0.0, 0.0, 0.0, 0.0);   // lượt được dò bằng vòng xanh lá
+  rects.turnBlue = CGRectMake(0.0, 0.0, 0.0, 0.0);
+  c.rects = rects;
 
   // Nạp file cấu hình nếu có (Documents/BlocadeBot/config.plist)
   NSArray *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
@@ -37,10 +41,12 @@
     if (d[@"timeMs"]) c.timeMs = [d[@"timeMs"] doubleValue];
     if (d[@"depth"]) c.depth = [d[@"depth"] intValue];
     if (d[@"pollEvery"]) c.pollEvery = [d[@"pollEvery"] doubleValue];
-    if (d[@"board"]) { c.rects.board = CGRectFromString(d[@"board"]); }
-    if (d[@"tray"]) { c.rects.tray = CGRectFromString(d[@"tray"]); }
-    if (d[@"turnRed"]) { c.rects.turnRed = CGRectFromString(d[@"turnRed"]); }
-    if (d[@"turnBlue"]) { c.rects.turnBlue = CGRectFromString(d[@"turnBlue"]); }
+    BlocadeRects rr = c.rects;
+    if (d[@"board"]) { rr.board = CGRectFromString(d[@"board"]); }
+    if (d[@"tray"]) { rr.tray = CGRectFromString(d[@"tray"]); }
+    if (d[@"turnRed"]) { rr.turnRed = CGRectFromString(d[@"turnRed"]); }
+    if (d[@"turnBlue"]) { rr.turnBlue = CGRectFromString(d[@"turnBlue"]); }
+    c.rects = rr;
   }
   return c;
 }

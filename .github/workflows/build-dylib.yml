@@ -1,6 +1,7 @@
 name: build-dylib
 
-# Build BlocadeBot.dylib (arm64 iOS) trên runner macOS — vì build iOS cần Xcode/SDK.
+# Build BlocadeBot.dylib (arm64 iOS) trực tiếp trên runner Linux — không cần
+# macOS/Xcode. Cross-compile bằng clang + ld64.lld + iOS SDK (theos/sdks).
 # Vào tab Actions -> chạy workflow -> tải artifact BlocadeBot-dylib -> bỏ vào ESign.
 
 on:
@@ -13,10 +14,7 @@ on:
 
 jobs:
   build:
-    # macos-13 = runner x64 MIỄN PHÍ cho public repo.
-    # (macos-14/15 mặc định cấu hình arm64, chỉ dành gói trả phí.
-    #  Vẫn build ra dylib arm64 vì dùng xcrun --sdk iphoneos cross-compile.)
-    runs-on: macos-13
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -25,11 +23,11 @@ jobs:
         with:
           node-version: 20
 
-      - name: Bundle engine (rules+race+eval+search -> engine.cjs)
-        run: node ios/tools/bundle-engine.mjs
+      - name: Install clang + lld (ld64.lld)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang lld
 
-      - name: Build dylib
-        run: make -C ios
+      - name: Build dylib (Linux cross-compile)
+        run: ./ios/build-linux.sh
 
       - name: Upload BlocadeBot.dylib
         uses: actions/upload-artifact@v4

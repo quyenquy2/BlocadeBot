@@ -18,7 +18,7 @@ static UIView *g_marker;
 static UILabel *g_tag;
 static CAShapeLayer *g_arrow;
 static NSTimer *g_pulse;
-static CGRect g_board = CGRectMake(0.033, 0.222, 0.938, 0.433);
+static CGRect g_board = {{0.033, 0.222}, {0.938, 0.433}};   // CGRectMake() không phải hằng số compile-time
 static NSMutableArray<UILabel *> *g_labels;
 
 static void attachToScene(UIWindow *win) {
