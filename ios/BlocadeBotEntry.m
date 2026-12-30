@@ -19,6 +19,7 @@
 
 static BlocadeConfig *g_cfg;
 static dispatch_queue_t g_botQ;
+static BOOL g_busy = NO;   // đang suy nghĩ (chống tap spam xếp hàng 5s liên tiếp)
 
 // ---------------------------------------------------------------------------
 // Toạ độ: engine (r,c) -> điểm màn hình (px), tự lật khi người chơi là Xanh
@@ -85,9 +86,12 @@ static void updateLocalColor(int local) {
 
 // ---------------------------------------------------------------------------
 // Suy nghĩ 1 lần (chỉ gọi khi bấm nút reload). Chạy trên g_botQ.
+// Spinner bật NGAY khi bấm (phản hồi mọi tap) và tắt ở mọi nhánh thoát.
 // ---------------------------------------------------------------------------
 static void thinkOnce(void) {
-  if (!g_cfg.enabled) return;
+  if (!g_cfg.enabled || g_busy) return;
+  g_busy = YES;
+  dispatch_async(dispatch_get_main_queue(), ^{ [BlocadeControl setThinking:YES]; });
 
   NSString *csv = nil;
   int turn = -1, local = -1;
@@ -95,29 +99,37 @@ static void thinkOnce(void) {
   updateLocalColor(local);
 
   if (!csv || csv.length == 0 || turn < 0) {
-    [BoardReader log:@"[reload] CHUA co data game trong log — phai dang choi ONLINE (khong phai vs may)"];
-    dispatch_async(dispatch_get_main_queue(), ^{ [HintOverlay hide]; });
+    [BoardReader log:@"[reload] tap: CHUA co data game — phai dang choi ONLINE (khong phai vs may)"];
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [BlocadeControl setThinking:NO];
+      [HintOverlay hide];
+    });
+    g_busy = NO;
     return;
   }
 
   int myTurn = local >= 0 ? local : g_cfg.myColor;
   if (turn != myTurn) {
-    [BoardReader log:@"[reload] chua toi luot ban (dang luot %@)", turn ? @"Xanh" : @"Đỏ"];
-    dispatch_async(dispatch_get_main_queue(), ^{ [HintOverlay hide]; });
+    [BoardReader log:@"[reload] tap: chua toi luot ban (dang luot %@)", turn ? @"Xanh" : @"Đỏ"];
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [BlocadeControl setThinking:NO];
+      [HintOverlay hide];
+    });
+    g_busy = NO;
     return;
   }
 
   int csvCount = (int)[csv componentsSeparatedByString:@","].count;
-  [BoardReader log:@"[reload] csv=%d luot=%@ local=%@", csvCount, turn ? @"Xanh" : @"Đỏ",
+  [BoardReader log:@"[reload] tap: csv=%d luot=%@ local=%@", csvCount, turn ? @"Xanh" : @"Đỏ",
       local < 0 ? @"?" : (local ? @"Xanh" : @"Đỏ")];
 
   // Bot LUÔN ở mức mạnh nhất:
   const NSInteger kTimeMs = 5000; // ngân sách mỗi nước
   const int kDepth = 20;          // độ sâu tối đa
-  dispatch_async(dispatch_get_main_queue(), ^{ [BlocadeControl setThinking:YES]; });
   NSString *sync = [BlocadeEngineBridge syncFromCSV:csv];
   NSString *best = [BlocadeEngineBridge bestMoveWithTimeMs:kTimeMs depth:kDepth];
   dispatch_async(dispatch_get_main_queue(), ^{ [BlocadeControl setThinking:NO]; });
+  g_busy = NO;
 
   BOOL syncOk = [sync isEqualToString:@"OK"] || [sync isEqualToString:@"RESET"] || [sync isEqualToString:@"TRUNC"];
   if (!syncOk) {
