@@ -13,7 +13,6 @@ static UIButton *g_btn;
 static UIActivityIndicatorView *g_spin;
 static BlocadeConfig *g_cfg;
 static void (^g_reload)(void);
-static BOOL g_stuck = NO;
 static CGPoint g_panStart;
 static CGRect g_frame0;
 
@@ -78,17 +77,17 @@ static void attachToScene(UIWindow *win) {
 + (void)refresh {
   if (!g_btn || !g_cfg) return;
   BOOL thinking = g_spin && !g_spin.hidden;
-  g_btn.titleLabel.alpha = thinking ? 0 : 1;
-  if (thinking) return;
-  if (!g_cfg.enabled) {
-    g_btn.backgroundColor = [UIColor colorWithWhite:0.25 alpha:0.80];
-    [g_btn setTitle:@"🧱" forState:UIControlStateNormal];
-  } else if (g_stuck) {
-    g_btn.backgroundColor = [UIColor colorWithRed:0.95 green:0.55 blue:0.10 alpha:0.90];
-    [g_btn setTitle:@"↻" forState:UIControlStateNormal];
+  if (g_cfg.enabled) {
+    g_btn.backgroundColor = [UIColor colorWithRed:0.15 green:0.62 blue:0.25 alpha:0.88]; // XANH = bật
   } else {
-    g_btn.backgroundColor = [UIColor colorWithRed:0.15 green:0.62 blue:0.25 alpha:0.88];
-    [g_btn setTitle:@"💡" forState:UIControlStateNormal];
+    g_btn.backgroundColor = [UIColor colorWithWhite:0.22 alpha:0.85];                     // ĐEN = tắt
+  }
+  if (thinking) {
+    g_btn.titleLabel.text = @"";
+    g_btn.titleLabel.alpha = 0;
+  } else {
+    g_btn.titleLabel.text = @"↻"; // reload
+    g_btn.titleLabel.alpha = 1;
   }
   g_btn.titleLabel.textColor = UIColor.whiteColor;
 }
@@ -100,20 +99,17 @@ static void attachToScene(UIWindow *win) {
   [self refresh];
 }
 
-+ (void)setStuck:(BOOL)stuck {
-  g_stuck = stuck;
-  [self refresh];
-}
++ (void)setStuck:(BOOL)stuck { /* bỏ: chỉ dùng 2 màu nền */ }
 
 + (void)tapped {
   if (!g_cfg) return;
   if (g_cfg.enabled) {
-    // RELOAD ngay (đọc log + tính lại) — dùng khi gợi ý "mãi không ra"
-    if (g_reload) g_reload();
+    if (g_reload) g_reload();   // RELOAD ngay
   } else {
     g_cfg.enabled = YES;
     [g_cfg save];
     [self refresh];
+    if (g_reload) g_reload();   // bật xong reload luôn
   }
 }
 
@@ -123,7 +119,6 @@ static void attachToScene(UIWindow *win) {
   g_cfg.enabled = !g_cfg.enabled;
   [g_cfg save];
   if (!g_cfg.enabled) [HintOverlay hide];
-  g_stuck = NO;
   [self refresh];
 }
 

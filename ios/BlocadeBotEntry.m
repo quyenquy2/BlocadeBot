@@ -19,7 +19,8 @@
 
 static BlocadeConfig *g_cfg;
 static dispatch_queue_t g_botQ;
-static int g_noGameStreak = 0;
+static int g_lastCsvCount = -1;
+static int g_lastTurn = -1;
 
 static void scheduleNext(void);
 
@@ -80,28 +81,30 @@ static BOOL moveToPoints(NSString *move, BlocadeConfig *cfg,
 // ---------------------------------------------------------------------------
 static void runLoop(void) {
   if (!g_cfg.enabled) {
-    dispatch_async(dispatch_get_main_queue(), ^{ [HintOverlay hide]; });
-    g_noGameStreak = 0;
+    dispatch_async(dispatch_get_main_queue(), ^{ [HintOverlay setVisible:NO]; });
     scheduleNext();
     return;
   }
+  dispatch_async(dispatch_get_main_queue(), ^{ [HintOverlay setVisible:YES]; });
 
   NSString *csv = nil;
   int turn = -1, local = -1;
   [GameLogReader readMovesCSV:&csv turnOut:&turn localOut:&local];
 
   if (!csv || csv.length == 0 || turn < 0) {
-    g_noGameStreak++;
-    [BoardReader log:@"[poll] chua co data game trong log (can choi ONLINE) streak=%d", g_noGameStreak];
-    dispatch_async(dispatch_get_main_queue(), ^{
-      [HintOverlay hide];
-      [BlocadeControl setStuck:g_noGameStreak > 15]; // ~9s không thấy game -> nút thành ↻
-    });
+    if (g_lastCsvCount != 0) {
+      g_lastCsvCount = 0; g_lastTurn = -1;
+      [BoardReader log:@"[poll] CHUA co data game trong log — phai dang choi ONLINE (khong phai vs may)"];
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{ [HintOverlay hide]; });
     scheduleNext();
     return;
   }
-  g_noGameStreak = 0;
-  dispatch_async(dispatch_get_main_queue(), ^{ [BlocadeControl setStuck:NO]; });
+  int csvCount = (int)[csv componentsSeparatedByString:@","].count;
+  if (csvCount != g_lastCsvCount || turn != g_lastTurn) {
+    g_lastCsvCount = csvCount; g_lastTurn = turn;
+    [BoardReader log:@"[poll] csv=%d luot=%@ local=%@", csvCount, turn ? @"Xanh" : @"Đỏ", local < 0 ? @"?" : (local ? @"Xanh" : @"Đỏ")];
+  }
 
   // dựng bàn tăng dần + search (nặng — ở nền). Bot LUÔN ở mức mạnh nhất:
   const NSInteger kTimeMs = 5000; // ngân sách mỗi nước
@@ -112,7 +115,7 @@ static void runLoop(void) {
   dispatch_async(dispatch_get_main_queue(), ^{ [BlocadeControl setThinking:NO]; });
 
   if (![sync isEqualToString:@"OK"] && ![sync isEqualToString:@"RESET"] && ![sync isEqualToString:@"TRUNC"]) {
-    [BoardReader log:@"[poll] sync %@ (csv=%ld)", sync, (long)[csv componentsSeparatedByString:@","].count];
+    [BoardReader log:@"[poll] SYNC LỖI: %@ (csv=%d)", sync, csvCount];
   }
 
   int myTurn = local >= 0 ? local : g_cfg.myColor;

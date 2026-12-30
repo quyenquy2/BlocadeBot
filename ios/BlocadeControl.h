@@ -1,12 +1,10 @@
 // ============================================================================
-//  BlocadeControl.h — Nút nổi điều khiển bot
+//  BlocadeControl.h — Nút nổi điều khiển bot (đơn giản)
 //
-//  - TAP      : RELOAD ngay (đọc lại log + tính lại) khi bot đang BẬT;
-//               bật bot nếu đang TẮT
-//  - NHẤN GIỮ : bật/tắt bot
-//  - KÉO     : đổi vị trí nút (khỏi che bàn cờ)
-//  - Loading : nút hiện spinner khi bot đang suy nghĩ
-//  - Stuck   : nút hiện "↻" (cam) khi lâu không thấy game → bấm để reload
+//  - NỀN XANH : bot đang BẬT        NỀN ĐEN : bot đang TẮT
+//  - Icon ↻   : rảnh — TAP = reload ngay (hoặc bật bot nếu đang tắt)
+//  - Spinner  : bot đang suy nghĩ
+//  - NHẤN GIỮ: bật/tắt bot          KÉO : đổi vị trí nút
 // ============================================================================
 
 #import <UIKit/UIKit.h>
@@ -17,6 +15,5 @@
 + (void)showWithConfig:(BlocadeConfig *)cfg;
 + (void)setReloadHandler:(void (^)(void))handler;
 + (void)setThinking:(BOOL)on;
-+ (void)setStuck:(BOOL)stuck;
 + (void)refresh;
 @end

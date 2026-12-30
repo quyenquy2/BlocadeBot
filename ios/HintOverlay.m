@@ -173,6 +173,12 @@ static CGRect boardPx(void) {
   }];
 }
 
++ (void)setVisible:(BOOL)visible {
+  [self ensure];
+  if (!visible) [self hide];
+  g_win.hidden = !visible;
+}
+
 + (void)hide {
   [g_pulse invalidate];
   g_pulse = nil;

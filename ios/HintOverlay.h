@@ -11,5 +11,6 @@
                 from:(CGPoint)fromPx    // điểm xuất phát (px); CGPointZero nếu là tường
                   to:(CGPoint)toPx      // điểm đích (px)
               isWall:(BOOL)isWall;
++ (void)setVisible:(BOOL)visible;       // bật/tắt cả overlay (số + gợi ý)
 + (void)hide;
 @end
