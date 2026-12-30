@@ -11,6 +11,7 @@
 #import "BoardReader.h"
 #import "TapInjector.h"
 #import "HintOverlay.h"
+#import "BlocadeControl.h"
 
 static BlocadeConfig *g_cfg;
 
@@ -69,8 +70,17 @@ static BOOL moveToPoints(NSString *move, BlocadeConfig *cfg,
 // ---------------------------------------------------------------------------
 // Vòng điều khiển
 // ---------------------------------------------------------------------------
+static void scheduleNext(void) {
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(g_cfg.pollEvery * NSEC_PER_SEC)),
+                 dispatch_get_main_queue(), ^{ runLoop(); });
+}
+
 static void runLoop(void) {
-  if (!g_cfg.enabled) return;
+  if (!g_cfg.enabled) {
+    [HintOverlay hide];
+    scheduleNext(); // vẫn lặp để khi bật lại qua nút thì hoạt động ngay
+    return;
+  }
 
   UIImage *img = [BoardReader snapshot];
   if (!img) {
@@ -96,7 +106,7 @@ static void runLoop(void) {
             [BoardReader log:@"[auto] Di %@ (%@) -> %@", move, isWall ? @"tường" : @"quân", ok ? @"OK" : @"THAT BAI"];
           } else {
             [HintOverlay updateMoveText:move atPoint:(isWall ? wt : tap) isWall:isWall];
-            [BoardReader log:@"[hint] Goi y: %@", move];
+            [BoardReader log:@"[hint] Goi y: %@ (lượt=%d)", move, turn];
           }
         }
       }
@@ -107,15 +117,16 @@ static void runLoop(void) {
     }
   }
 
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(g_cfg.pollEvery * NSEC_PER_SEC)),
-                 dispatch_get_main_queue(), ^{ runLoop(); });
+  scheduleNext();
 }
 
 __attribute__((constructor))
 static void BlocadeBotEntry(void) {
   g_cfg = [BlocadeConfig loadOrCreate];
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-    [BoardReader log:@"Bot khoi dong (enabled=%d myColor=%d)", g_cfg.enabled, g_cfg.myColor];
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    [BlocadeControl showWithConfig:g_cfg]; // nút nổi = bằng chứng dylib đã load + điều khiển
+    [BoardReader log:@"Bot khoi dong (enabled=%d debug=%d myColor=%d)",
+        g_cfg.enabled, g_cfg.debug, g_cfg.myColor];
     runLoop();
   });
 }
