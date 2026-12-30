@@ -49,6 +49,59 @@ extern const unsigned char _engine_end[]   __asm("section$end$__TEXT$__engine");
     NSString *src = [[NSString alloc] initWithBytes:_engine_start length:len encoding:NSUTF8StringEncoding];
     NSURL *url = [NSURL URLWithString:@"engine.cjs"];
     [ctx evaluateScript:src withSourceURL:url];
+    // trạng thái tăng dần: chịu được log bị truncate giữa ván
+    [ctx evaluateScript:
+      @"(function(){"
+       "  if (globalThis.__bc) return;"
+       "  globalThis.__bc = { csv: '', pos: null };"
+       "  function applyAll(api, pos, moves) {"
+       "    for (var i = 0; i < moves.length; i++) {"
+       "      var mv = api.parseMove(moves[i]);"
+       "      if (mv < 0) return 'ERR|' + moves[i];"
+       "      if (api.legalMoves(pos).indexOf(mv) < 0) return 'ILLEGAL|' + moves[i] + '|' + api.posToFen(pos);"
+       "      api.makeMove(pos, mv);"
+       "    }"
+       "    return 'OK';"
+       "  }"
+       "  globalThis.__bcSync = function(csv) {"
+       "    var api = globalThis.__BlocadeBot, st = globalThis.__bc;"
+       "    var newM = csv ? csv.split(',') : [];"
+       "    if (newM.length === 1 && newM[0] === '') newM = [];"
+       "    var base = st.csv ? st.csv.split(',') : [];"
+       "    if (newM.length === 0) { return base.length > 0 ? 'TRUNC' : 'OK'; }"
+       "    if (newM.length < base.length && newM.every(function(m,i){ return m === base[i]; })) {"
+       "      return 'TRUNC'; // log rotate -> giu state, cho duoi kip"
+       "    }"
+       "    var common = 0;"
+       "    while (common < newM.length && common < base.length && newM[common] === base[common]) common++;"
+       "    if (common === base.length) {"
+       "      if (!st.pos) st.pos = api.newGame();"
+       "      var fen0 = api.posToFen(st.pos);"
+       "      var tail = newM.slice(base.length);"
+       "      var r = applyAll(api, st.pos, tail);"
+       "      if (r !== 'OK') { st.pos = api.fenToPos(fen0); return r; }"
+       "      st.csv = csv;"
+       "      return 'OK';"
+       "    }"
+       "    if (newM.length <= 2) {"
+       "      var tmp = api.newGame();"
+       "      var r2 = applyAll(api, tmp, newM);"
+       "      if (r2 !== 'OK') return r2;"
+       "      st.pos = tmp; st.csv = csv;"
+       "      return 'RESET';"
+       "    }"
+       "    return 'MISMATCH';"
+       "  };"
+       "  globalThis.__bcBest = function(timeMs, maxDepth) {"
+       "    var api = globalThis.__BlocadeBot, st = globalThis.__bc;"
+       "    if (!st.pos) return 'NOPOS';"
+       "    var r = api.findBestMove(st.pos, { timeMs: timeMs, maxDepth: maxDepth });"
+       "    var ok = api.legalMoves(st.pos).indexOf(r.move) >= 0;"
+       "    var fromCell = -1;"
+       "    if (ok && r.move < 128) fromCell = st.pos.turn === 0 ? st.pos.p0 : st.pos.p1;"
+       "    return api.moveToText(r.move) + '|' + r.score + '|' + r.depth + '|' + (ok ? 1 : 0) + '|' + st.pos.turn + '|' + api.posToFen(st.pos) + '|' + fromCell;"
+       "  };"
+       "})();"];
   });
   return ctx;
 }
@@ -101,6 +154,19 @@ extern const unsigned char _engine_end[]   __asm("section$end$__TEXT$__engine");
        "})()",
       [self jsString:csv], (long)timeMs, (long)depth];
   return [[ctx evaluateScript:script] toString];
+}
+
++ (NSString *)syncFromCSV:(NSString *)csv {
+  JSContext *ctx = [self sharedContext];
+  JSValue *v = [ctx evaluateScript:[NSString stringWithFormat:@"globalThis.__bcSync(%@)", [self jsString:csv]]];
+  return [v toString];
+}
+
++ (NSString *)bestMoveWithTimeMs:(NSInteger)timeMs depth:(NSInteger)depth {
+  JSContext *ctx = [self sharedContext];
+  JSValue *v = [ctx evaluateScript:[NSString stringWithFormat:
+    @"globalThis.__bcBest(%ld, %ld)", (long)timeMs, (long)depth]];
+  return [v toString];
 }
 
 + (NSString *)legalMovesFromFEN:(NSString *)fen {

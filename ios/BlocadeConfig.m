@@ -12,8 +12,8 @@
   c.autoPlay = NO;        // mặc định chỉ gợi ý
   c.debug = NO;
   c.myColor = 1;          // mặc định bot cầm Xanh dương (người chơi trong vs máy)
-  c.timeMs = 800;
-  c.depth = 8;
+  c.timeMs = 4000;        // mạnh nhất mặc định
+  c.depth = 16;
   c.pollEvery = 0.6;
   // Toạ độ mặc định (chuẩn hoá 0..1) — đo từ screenshot thật (iPhone 16 Plus,
   // theme sáng): bàn vuông x[36-1246] y[616-1826] trong ảnh 1290x2796.

@@ -11,5 +11,8 @@
 // csv nước đi chuẩn engine ("e2,e8,e6h,f5v") -> dựng bàn + tìm nước hay nhất
 // trả về "moveText|score|depth|ok|turn" (turn = bên được đi: 0 Đỏ / 1 Xanh)
 + (NSString *)computeMoveFromLogCSV:(NSString *)csv timeMs:(NSInteger)timeMs depth:(NSInteger)depth;
+// Trạng thái tăng dần (chịu log truncate):
++ (NSString *)syncFromCSV:(NSString *)csv;   // OK / RESET / TRUNC / MISMATCH / ERR|mv / ILLEGAL|mv|fen
++ (NSString *)bestMoveWithTimeMs:(NSInteger)timeMs depth:(NSInteger)depth; // move|score|depth|ok|turn|fen
 + (NSString *)legalMovesFromFEN:(NSString *)fen;
 @end

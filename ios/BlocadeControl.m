@@ -1,9 +1,5 @@
 // ============================================================================
-//  BlocadeControl.m — Nút nổi (top-phải, luôn hiện khi dylib đã load):
-//    - "🧱"  xám   : bot TẮT
-//    - "💡"  xanh  : bật GỢI Ý (mặc định)
-//    - "💡+" xanh dương: GỢI Ý + chụp ảnh debug
-//  Tap để vòng qua 3 trạng thái; cấu hình tự lưu vào Documents/BlocadeBot/.
+//  BlocadeControl.m — Nút nổi: reload / bật-tắt (nhấn giữ) / kéo thả / loading
 // ============================================================================
 
 #import "BlocadeControl.h"
@@ -14,7 +10,12 @@
 
 static UIWindow *g_win;
 static UIButton *g_btn;
+static UIActivityIndicatorView *g_spin;
 static BlocadeConfig *g_cfg;
+static void (^g_reload)(void);
+static BOOL g_stuck = NO;
+static CGPoint g_panStart;
+static CGRect g_frame0;
 
 // iOS 13+: UIWindow tự tạo phải gắn vào UIWindowScene mới hiển thị được
 static void attachToScene(UIWindow *win) {
@@ -31,10 +32,12 @@ static void attachToScene(UIWindow *win) {
   });
 }
 
++ (void)setReloadHandler:(void (^)(void))handler { g_reload = [handler copy]; }
+
 + (void)showWithConfig:(BlocadeConfig *)cfg {
   g_cfg = cfg;
   CGRect sc = UIScreen.mainScreen.bounds;
-  g_win = [[UIWindow alloc] initWithFrame:CGRectMake(sc.size.width - 66, sc.size.height * 0.28, 56, 46)];
+  g_win = [[UIWindow alloc] initWithFrame:CGRectMake(sc.size.width - 70, sc.size.height * 0.26, 58, 46)];
   g_win.windowLevel = UIWindowLevelStatusBar + 200;
   g_win.backgroundColor = UIColor.clearColor;
   g_win.userInteractionEnabled = YES;
@@ -53,39 +56,93 @@ static void attachToScene(UIWindow *win) {
   g_btn.layer.shadowRadius = 3;
   g_btn.layer.shadowOffset = CGSizeMake(0, 1);
   [g_btn addTarget:self action:@selector(tapped) forControlEvents:UIControlEventTouchUpInside];
+
+  UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(longPressed:)];
+  lp.minimumPressDuration = 0.6;
+  [g_btn addGestureRecognizer:lp];
+
+  UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(panned:)];
+  pan.maximumNumberOfTouches = 1;
+  [g_btn addGestureRecognizer:pan];
+
   [g_win addSubview:g_btn];
+
+  g_spin = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleWhite];
+  g_spin.center = CGPointMake(29, 23);
+  g_spin.hidden = YES;
+  [g_win addSubview:g_spin];
+
   [self refresh];
 }
 
 + (void)refresh {
   if (!g_btn || !g_cfg) return;
-  if (g_cfg.enabled && g_cfg.debug) {
-    g_btn.backgroundColor = [UIColor colorWithRed:0.10 green:0.45 blue:1 alpha:0.88];
-    [g_btn setTitle:@"💡+" forState:UIControlStateNormal];
-  } else if (g_cfg.enabled) {
-    g_btn.backgroundColor = [UIColor colorWithRed:0.15 green:0.62 blue:0.25 alpha:0.88];
-    [g_btn setTitle:@"💡" forState:UIControlStateNormal];
-  } else {
+  BOOL thinking = g_spin && !g_spin.hidden;
+  g_btn.titleLabel.alpha = thinking ? 0 : 1;
+  if (thinking) return;
+  if (!g_cfg.enabled) {
     g_btn.backgroundColor = [UIColor colorWithWhite:0.25 alpha:0.80];
     [g_btn setTitle:@"🧱" forState:UIControlStateNormal];
+  } else if (g_stuck) {
+    g_btn.backgroundColor = [UIColor colorWithRed:0.95 green:0.55 blue:0.10 alpha:0.90];
+    [g_btn setTitle:@"↻" forState:UIControlStateNormal];
+  } else {
+    g_btn.backgroundColor = [UIColor colorWithRed:0.15 green:0.62 blue:0.25 alpha:0.88];
+    [g_btn setTitle:@"💡" forState:UIControlStateNormal];
   }
   g_btn.titleLabel.textColor = UIColor.whiteColor;
 }
 
++ (void)setThinking:(BOOL)on {
+  if (!g_spin) return;
+  if (on) { g_spin.hidden = NO; [g_spin startAnimating]; }
+  else { g_spin.hidden = YES; [g_spin stopAnimating]; }
+  [self refresh];
+}
+
++ (void)setStuck:(BOOL)stuck {
+  g_stuck = stuck;
+  [self refresh];
+}
+
 + (void)tapped {
   if (!g_cfg) return;
-  if (g_cfg.enabled && g_cfg.debug) {      // 💡+ -> 🧱 : tắt
-    g_cfg.enabled = NO;
-    g_cfg.debug = NO;
-    [HintOverlay hide];
-  } else if (g_cfg.enabled) {              // 💡 -> 💡+ : bật + debug (vẫn CHẠY bot)
-    g_cfg.debug = YES;
-  } else {                                 // 🧱 -> 💡 : bật gợi ý
+  if (g_cfg.enabled) {
+    // RELOAD ngay (đọc log + tính lại) — dùng khi gợi ý "mãi không ra"
+    if (g_reload) g_reload();
+  } else {
     g_cfg.enabled = YES;
-    g_cfg.debug = NO;
+    [g_cfg save];
+    [self refresh];
   }
+}
+
++ (void)longPressed:(UILongPressGestureRecognizer *)g {
+  if (g.state != UIGestureRecognizerStateBegan) return;
+  if (!g_cfg) return;
+  g_cfg.enabled = !g_cfg.enabled;
   [g_cfg save];
+  if (!g_cfg.enabled) [HintOverlay hide];
+  g_stuck = NO;
   [self refresh];
+}
+
++ (void)panned:(UIPanGestureRecognizer *)g {
+  UIView *ref = g_win.superview ?: g_win;
+  if (g.state == UIGestureRecognizerStateBegan) {
+    g_panStart = [g locationInView:ref];
+    g_frame0 = g_win.frame;
+  } else if (g.state == UIGestureRecognizerStateChanged) {
+    CGPoint p = [g locationInView:ref];
+    CGRect sc = UIScreen.mainScreen.bounds;
+    CGPoint c = CGPointMake(g_frame0.origin.x + p.x - g_panStart.x,
+                            g_frame0.origin.y + p.y - g_panStart.y);
+    c.x = MAX(0, MIN(c.x, sc.size.width - g_win.frame.size.width));
+    c.y = MAX(0, MIN(c.y, sc.size.height - g_win.frame.size.height));
+    CGRect f = g_win.frame;
+    f.origin = c;
+    g_win.frame = f;
+  }
 }
 
 @end
