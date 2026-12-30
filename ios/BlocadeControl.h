@@ -1,11 +1,15 @@
 // ============================================================================
-//  BlocadeControl.h — Nút nổi điều khiển bot (đơn giản)
+//  BlocadeControl.h — 2 nút nổi điều khiển bot (đơn giản)
 //
+//  NÚT TRÊN (↻) — reload:
 //  - NỀN XANH : bot đang BẬT        NỀN ĐEN : bot đang TẮT
 //  - Icon ↻   : rảnh — TAP = reload ngay (hoặc bật bot nếu đang tắt)
 //  - Spinner  : bot đang suy nghĩ
-//  - BẤM 2 LẦN: lật bàn thủ công (số + gợi ý xoay 180° khi bot đoán sai màu)
-//  - NHẤN GIỮ: bật/tắt bot          KÉO : đổi vị trí nút
+//  - NHẤN GIỮ : bật/tắt bot
+//  NÚT DƯỚI (⇅) — lật bàn:
+//  - BẤM (1 hoặc 2 lần) = lật bàn 180° (số + gợi ý xoay theo), nền XANH DƯƠNG
+//    sáng khi đang lật, XÁM khi bình thường
+//  KÉO nút = đổi vị trí (di cả 2 nút)
 // ============================================================================
 
 #import <UIKit/UIKit.h>
