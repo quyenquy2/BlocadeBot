@@ -58,4 +58,8 @@
   return [arr componentsJoinedByString:@" "];
 }
 
++ (void)resetState {
+  bc_sync_reset();
+}
+
 @end

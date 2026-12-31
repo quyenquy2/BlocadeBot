@@ -10,10 +10,12 @@
 
 static UIWindow *g_win;
 static UIButton *g_btn;      // nút trên: reload
-static UIButton *g_flipBtn;  // nút dưới: lật bàn
+static UIButton *g_flipBtn;  // nút giữa: lật bàn
+static UIButton *g_newBtn;   // nút dưới: ván mới
 static UIActivityIndicatorView *g_spin;
 static BlocadeConfig *g_cfg;
 static void (^g_reload)(void);
+static void (^g_newGame)(void);
 static CGPoint g_panStart;
 static CGRect g_frame0;
 
@@ -33,12 +35,13 @@ static void attachToScene(UIWindow *win) {
 }
 
 + (void)setReloadHandler:(void (^)(void))handler { g_reload = [handler copy]; }
++ (void)setNewGameHandler:(void (^)(void))handler { g_newGame = [handler copy]; }
 
 + (void)showWithConfig:(BlocadeConfig *)cfg {
   g_cfg = cfg;
   CGRect sc = UIScreen.mainScreen.bounds;
-  // 1 cửa sổ nổi chứa 2 nút (trên = reload, dưới = lật bàn) — kéo là di cả 2
-  g_win = [[UIWindow alloc] initWithFrame:CGRectMake(sc.size.width - 70, sc.size.height * 0.26, 58, 92)];
+  // 1 cửa sổ nổi chứa 3 nút (trên = reload, giữa = lật bàn, dưới = ván mới)
+  g_win = [[UIWindow alloc] initWithFrame:CGRectMake(sc.size.width - 70, sc.size.height * 0.26, 58, 138)];
   g_win.windowLevel = UIWindowLevelStatusBar + 200;
   g_win.backgroundColor = UIColor.clearColor;
   g_win.userInteractionEnabled = YES;
@@ -76,6 +79,20 @@ static void attachToScene(UIWindow *win) {
   [g_flipBtn addGestureRecognizer:flp];
   [g_win addSubview:g_flipBtn];
 
+  // ---- NÚT VÁN MỚI (dưới cùng) — TAP = báo bot "hết ván, ván mới" ----
+  g_newBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+  g_newBtn.frame = CGRectMake(0, 92, 58, 46);
+  g_newBtn.titleLabel.font = [UIFont boldSystemFontOfSize:15];
+  g_newBtn.layer.cornerRadius = 12;
+  g_newBtn.layer.borderWidth = 1.5;
+  g_newBtn.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.9].CGColor;
+  g_newBtn.layer.shadowColor = UIColor.blackColor.CGColor;
+  g_newBtn.layer.shadowOpacity = 0.35;
+  g_newBtn.layer.shadowRadius = 3;
+  g_newBtn.layer.shadowOffset = CGSizeMake(0, 1);
+  [g_newBtn addTarget:self action:@selector(newGameTapped) forControlEvents:UIControlEventTouchUpInside];
+  [g_win addSubview:g_newBtn];
+
   UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(longPressed:)];
   lp.minimumPressDuration = 0.6;
   [g_btn addGestureRecognizer:lp];
@@ -87,6 +104,9 @@ static void attachToScene(UIWindow *win) {
   UIPanGestureRecognizer *pan2 = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(panned:)];
   pan2.maximumNumberOfTouches = 1;
   [g_flipBtn addGestureRecognizer:pan2];
+  UIPanGestureRecognizer *pan3 = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(panned:)];
+  pan3.maximumNumberOfTouches = 1;
+  [g_newBtn addGestureRecognizer:pan3];
 
   g_spin = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleWhite];
   g_spin.center = CGPointMake(29, 23);
@@ -123,6 +143,12 @@ static void attachToScene(UIWindow *win) {
     [g_flipBtn setTitle:@"⇅" forState:UIControlStateNormal];
     g_flipBtn.titleLabel.textColor = UIColor.whiteColor;
   }
+  // nút ván mới: màu teal cố định
+  if (g_newBtn) {
+    g_newBtn.backgroundColor = [UIColor colorWithRed:0.0 green:0.62 blue:0.62 alpha:0.88];
+    [g_newBtn setTitle:@"🆕" forState:UIControlStateNormal];
+    g_newBtn.titleLabel.textColor = UIColor.whiteColor;
+  }
 }
 
 + (void)setThinking:(BOOL)on {
@@ -155,6 +181,11 @@ static void attachToScene(UIWindow *win) {
   [HintOverlay setFlip:g_cfg.flip];
   [self refresh];
   if (g_reload) g_reload();   // tính lại gợi ý theo hướng mới
+}
+
+// TAP NÚT VÁN MỚI (🆕): báo bot đã hết ván, chuẩn bị ván mới
++ (void)newGameTapped {
+  if (g_newGame) g_newGame();
 }
 
 + (void)longPressed:(UILongPressGestureRecognizer *)g {

@@ -215,6 +215,15 @@ static void BlocadeBotEntry(void) {
       // bấm nút = suy nghĩ + gợi ý NGAY (thủ công, không tự chạy)
       dispatch_async(g_botQ, ^{ thinkOnce(); });
     }];
+    [BlocadeControl setNewGameHandler:^{
+      // bấm nút "ván mới": đánh dấu mốc log + reset engine (tránh trộn 2 ván)
+      dispatch_async(g_botQ, ^{
+        [GameLogReader markNewGame];
+        [BlocadeEngineBridge resetState];
+        [BoardReader log:@"[newgame] da danh dau ván mới — log doc tu day"];
+        dispatch_async(dispatch_get_main_queue(), ^{ [HintOverlay hide]; });
+      });
+    }];
     [BlocadeControl showWithConfig:g_cfg];
     [HintOverlay configureBoard:g_cfg.rects.board]; // vẽ toạ độ a-i / 1-9 quanh bàn
     [HintOverlay setFlip:g_cfg.flip];

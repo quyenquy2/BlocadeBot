@@ -13,4 +13,6 @@
 + (NSString *)syncFromCSV:(NSString *)csv;   // OK / RESET / TRUNC / MISMATCH / ERR|mv / ILLEGAL|mv|fen
 + (NSString *)bestMoveWithTimeMs:(NSInteger)timeMs depth:(NSInteger)depth; // move|score|depth|ok|turn|fen
 + (NSString *)legalMovesFromFEN:(NSString *)fen;
+// Bấm nút "ván mới": xoá trạng thái tăng dần của engine (bc_sync)
++ (void)resetState;
 @end
