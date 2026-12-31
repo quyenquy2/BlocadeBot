@@ -79,7 +79,7 @@ static void attachToScene(UIWindow *win) {
   [g_flipBtn addGestureRecognizer:flp];
   [g_win addSubview:g_flipBtn];
 
-  // ---- NÚT VÁN MỚI (dưới cùng) — TAP = báo bot "hết ván, ván mới" ----
+  // ---- NÚT VÁN MỚI (dưới cùng) — CHỈ NHẤN GIỮ (tránh bấm nhầm) ----
   g_newBtn = [UIButton buttonWithType:UIButtonTypeSystem];
   g_newBtn.frame = CGRectMake(0, 92, 58, 46);
   g_newBtn.titleLabel.font = [UIFont boldSystemFontOfSize:15];
@@ -90,7 +90,9 @@ static void attachToScene(UIWindow *win) {
   g_newBtn.layer.shadowOpacity = 0.35;
   g_newBtn.layer.shadowRadius = 3;
   g_newBtn.layer.shadowOffset = CGSizeMake(0, 1);
-  [g_newBtn addTarget:self action:@selector(newGameTapped) forControlEvents:UIControlEventTouchUpInside];
+  UILongPressGestureRecognizer *nlgp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(newGameLongPressed:)];
+  nlgp.minimumPressDuration = 0.6;
+  [g_newBtn addGestureRecognizer:nlgp];
   [g_win addSubview:g_newBtn];
 
   UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(longPressed:)];
@@ -183,8 +185,9 @@ static void attachToScene(UIWindow *win) {
   if (g_reload) g_reload();   // tính lại gợi ý theo hướng mới
 }
 
-// TAP NÚT VÁN MỚI (🆕): báo bot đã hết ván, chuẩn bị ván mới
-+ (void)newGameTapped {
+// NHẤN GIỮ NÚT VÁN MỚI (🆕): báo bot đã hết ván, chuẩn bị ván mới
++ (void)newGameLongPressed:(UILongPressGestureRecognizer *)g {
+  if (g.state != UIGestureRecognizerStateBegan) return;
   if (g_newGame) g_newGame();
 }
 

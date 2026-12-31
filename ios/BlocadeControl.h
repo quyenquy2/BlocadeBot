@@ -10,8 +10,8 @@
 //  - NHẤN GIỮ = lật bàn 180° (số + gợi ý xoay theo), nền XANH DƯƠNG sáng khi
 //    đang lật, XÁM khi bình thường (chỉ nhấn giữ để tránh bấm nhầm)
 //  NÚT DƯỚI (🆕) — ván mới:
-//  - TAP = báo bot "đã hết ván, chuẩn bị ván mới": đánh dấu mốc log + reset
-//    state engine (tránh trộn 2 ván rematch)
+//  - NHẤN GIỮ = báo bot "đã hết ván, chuẩn bị ván mới" (reset engine; ranh giới
+//    ván giờ do engine tự nhận) — chỉ nhấn giữ để tránh bấm nhầm
 //  KÉO nút = đổi vị trí (di cả 3 nút)
 // ============================================================================
 
