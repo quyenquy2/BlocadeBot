@@ -1231,6 +1231,27 @@ void bc_sync_reset(void) {
   if (g_state_path[0]) remove(g_state_path);
 }
 
+// Tìm ranh giới ĐẦU TIÊN trong moves[0..n): trả về index cắt (moves[0..b-1] là
+// ván cũ, moves[b..] là ván mới), hoặc n nếu không còn ranh giới. Ghi vị trí
+// cuối vào outPos (nếu không lỗi giữa chừng).
+static int findBoundaryC(const char **moves, int n, BlocadePos *outPos) {
+  BlocadePos pos;
+  bc_new_game(&pos);
+  for (int i = 0; i < n; i++) {
+    int mv = bc_parse_move(moves[i]);
+    int lms[512];
+    int nl = bc_legal_moves(&pos, lms);
+    int ok = 0;
+    if (mv >= 0) for (int j = 0; j < nl; j++) if (lms[j] == mv) { ok = 1; break; }
+    if (!ok) return i;
+    bc_make_move(&pos, mv);
+    // có người thắng trước khi hết CSV -> ranh giới ngay sau nước thắng
+    if (((pos.p0 / 9) == 0 || (pos.p1 / 9) == 8) && i + 1 < n) return i + 1;
+  }
+  if (outPos) *outPos = pos;
+  return n;
+}
+
 const char *bc_sync(const char *csv) {
   initTables();
   if (!csv || !csv[0]) {
@@ -1251,53 +1272,49 @@ const char *bc_sync(const char *csv) {
   if (newLen == 1 && newM[0][0] == '\0') newLen = 0;
   if (newLen == 0) { g_sync_has = 0; g_sync_csv[0] = 0; return "OK"; }
 
-  // ---- TỰ NHẬN RANH GIỚI VÁN: replay từ đầu; nước bất hợp lệ / có người
-  // thắng trước khi hết CSV => đây là đầu VÁN MỚI (app rematch không ghi mốc
-  // v=1/v=0 giữa 2 ván cùng phòng). Dựng lại từ mốc đó.
-  {
-    BlocadePos scan;
-    bc_new_game(&scan);
-    int boundary = -1;
-    for (int i = 0; i < newLen; i++) {
-      int mv = bc_parse_move(newM[i]);
-      int lms[512];
-      int nl = bc_legal_moves(&scan, lms);
-      int ok = 0;
-      if (mv >= 0) for (int j = 0; j < nl; j++) if (lms[j] == mv) { ok = 1; break; }
-      if (!ok) { boundary = i; break; }
-      bc_make_move(&scan, mv);
-      // có người thắng và còn nước phía sau => ranh giới ở nước kế
-      if (((scan.p0 / 9) == 0 || (scan.p1 / 9) == 8) && i + 1 < newLen) { boundary = i + 1; break; }
-    }
-    if (boundary > 0) {
-      BlocadePos tmp;
-      bc_new_game(&tmp);
-      const char *r = applyAllC(&tmp, newM + boundary, newLen - boundary);
-      if (r[0] == 'O') {
-        g_sync_pos = tmp;
-        g_sync_has = 1;
-        char rest[8192];
-        rest[0] = 0;
-        for (int i = boundary; i < newLen; i++) {
-          if (i > boundary) strncat(rest, ",", sizeof(rest) - strlen(rest) - 1);
-          strncat(rest, newM[i], sizeof(rest) - strlen(rest) - 1);
-        }
-        strncpy(g_sync_csv, rest, sizeof(g_sync_csv) - 1);
-        g_sync_csv[sizeof(g_sync_csv) - 1] = 0;
-        bc_sync_save();
-        return "RESET";
-      }
-    }
-    // VÁN ĐÃ KẾT THÚC (có người thắng ở CUỐI CSV): đưa về bàn TRỐNG để bc_best
-    // tính sẵn nước MỞ ĐẦU của ván kế — app rematch có thể 40s sau mới ghi state
-    // ván mới, nên không thể tính trên bàn "game over" của ván cũ.
-    if ((scan.p0 / 9) == 0 || (scan.p1 / 9) == 8) {
-      bc_new_game(&g_sync_pos);
+  // ---- CẮT MỌI RANH GIỚI (lặp): CSV có thể chứa NHIỀU ván (app rematch không
+  // ghi mốc v=1/v=0 giữa các ván cùng phòng). Cắt cho tới khi phần còn lại là
+  // MỘT ván không còn ranh giới.
+  int startIdx = 0;
+  int boundaryFound = 0;
+  BlocadePos finalPos;
+  bc_new_game(&finalPos);
+  while (startIdx < newLen) {
+    int rem = newLen - startIdx;
+    int b = findBoundaryC(newM + startIdx, rem, &finalPos);
+    if (b == 0) break;                    // nước đầu vô lệ — không cắt được
+    if (b < rem) { startIdx += b; boundaryFound = 1; }  // cắt tới ván mới, quét tiếp
+    else break;                           // hết CSV, không còn ranh giới
+  }
+  if (boundaryFound) {
+    // dựng lại từ ván hiện tại (startIdx..end)
+    BlocadePos tmp;
+    bc_new_game(&tmp);
+    const char *r = applyAllC(&tmp, newM + startIdx, newLen - startIdx);
+    if (r[0] == 'O') {
+      g_sync_pos = tmp;
       g_sync_has = 1;
-      g_sync_csv[0] = 0;
+      char rest[8192];
+      rest[0] = 0;
+      for (int i = startIdx; i < newLen; i++) {
+        if (i > startIdx) strncat(rest, ",", sizeof(rest) - strlen(rest) - 1);
+        strncat(rest, newM[i], sizeof(rest) - strlen(rest) - 1);
+      }
+      strncpy(g_sync_csv, rest, sizeof(g_sync_csv) - 1);
+      g_sync_csv[sizeof(g_sync_csv) - 1] = 0;
       bc_sync_save();
       return "RESET";
     }
+  }
+  // VÁN ĐÃ KẾT THÚC (có người thắng ở CUỐI CSV): đưa về bàn TRỐNG để bc_best
+  // tính sẵn nước MỞ ĐẦU của ván kế — app rematch có thể 40s sau mới ghi state
+  // ván mới, nên không thể tính trên bàn "game over" của ván cũ.
+  if ((finalPos.p0 / 9) == 0 || (finalPos.p1 / 9) == 8) {
+    bc_new_game(&g_sync_pos);
+    g_sync_has = 1;
+    g_sync_csv[0] = 0;
+    bc_sync_save();
+    return "RESET";
   }
 
   int baseLen = 0;
