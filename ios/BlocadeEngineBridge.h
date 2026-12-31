@@ -15,4 +15,6 @@
 + (NSString *)legalMovesFromFEN:(NSString *)fen;
 // Bấm nút "ván mới": xoá trạng thái tăng dần của engine (bc_sync)
 + (void)resetState;
+// số luồng search song song (Lazy SMP)
++ (void)setThreads:(int)n;
 @end

@@ -62,4 +62,8 @@
   bc_sync_reset();
 }
 
++ (void)setThreads:(int)n {
+  bc_set_threads(n);
+}
+
 @end

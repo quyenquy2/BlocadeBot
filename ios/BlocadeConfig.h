@@ -25,6 +25,7 @@ typedef struct {
 @property (nonatomic) BOOL manualColor;        // YES = người dùng đã bấm ⇅ (ưu tiên màu tay)
 @property (nonatomic) double timeMs;    // ngân sách search
 @property (nonatomic) int depth;        // max depth
+@property (nonatomic) int threads;            // số luồng search song song (1..4, Lazy SMP)
 @property (nonatomic) double pollEvery; // giây giữa các lần đọc bàn
 @property (nonatomic) BlocadeRects rects;
 + (instancetype)loadOrCreate;

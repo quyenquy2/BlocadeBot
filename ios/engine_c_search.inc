@@ -19,11 +19,12 @@
 
 static uint8_t POP16[1 << 16];
 
-static void initPop16(void) {
-  static int done = 0;
-  if (done) return;
-  done = 1;
+static void initPop16Once(void) {
   for (int i = 1; i < (1 << 16); i++) POP16[i] = POP16[i >> 1] + (i & 1);
+}
+static void initPop16(void) {
+  static pthread_once_t once = PTHREAD_ONCE_INIT;
+  pthread_once(&once, initPop16Once);
 }
 
 static uint32_t rowBits(uint32_t hLo, uint32_t hHi, int rr) {
@@ -192,6 +193,7 @@ typedef struct RaceCacheEnt {
 
 static RaceCacheEnt raceCache[16];
 static int raceCacheSize = 0;
+static pthread_mutex_t raceMutex = PTHREAD_MUTEX_INITIALIZER;
 
 static RaceTbl solveRaceC(uint32_t hLo, uint32_t hHi, uint32_t vLo, uint32_t vHi) {
   const uint8_t *blocked = makeBlockedC(hLo, hHi, vLo, vHi);
@@ -277,9 +279,13 @@ static RaceTbl solveRaceC(uint32_t hLo, uint32_t hHi, uint32_t vLo, uint32_t vHi
 }
 
 static RaceTbl raceForC(uint32_t hLo, uint32_t hHi, uint32_t vLo, uint32_t vHi) {
+  pthread_mutex_lock(&raceMutex);
   for (int i = 0; i < raceCacheSize; i++)
-    if (raceCache[i].hLo == hLo && raceCache[i].hHi == hHi && raceCache[i].vLo == vLo && raceCache[i].vHi == vHi)
-      return raceCache[i].tbl;
+    if (raceCache[i].hLo == hLo && raceCache[i].hHi == hHi && raceCache[i].vLo == vLo && raceCache[i].vHi == vHi) {
+      RaceTbl tb = raceCache[i].tbl;
+      pthread_mutex_unlock(&raceMutex);
+      return tb;
+    }
   RaceTbl tb = solveRaceC(hLo, hHi, vLo, vHi);
   if (raceCacheSize < 16) {
     raceCache[raceCacheSize].hLo = hLo; raceCache[raceCacheSize].hHi = hHi;
@@ -293,6 +299,7 @@ static RaceTbl raceForC(uint32_t hLo, uint32_t hHi, uint32_t vLo, uint32_t vHi) 
     raceCache[15].vLo = vLo; raceCache[15].vHi = vHi;
     raceCache[15].tbl = tb;
   }
+  pthread_mutex_unlock(&raceMutex);
   return tb;
 }
 
@@ -305,7 +312,7 @@ static RaceResult raceResultC(const BlocadePos *p) {
 }
 
 // evaluate(pos, d0, d1)
-static int evaluateC(const BlocadePos *p, int d0, int d1) {
+static int evaluateCImpl(const BlocadePos *p, int d0, int d1) {
   int me = p->turn;
   int dm = me == 0 ? d0 : d1;
   int dO = me == 0 ? d1 : d0;
@@ -339,9 +346,34 @@ static int evaluateC(const BlocadePos *p, int d0, int d1) {
   return score;
 }
 
+#ifdef BC_PROFILE
+static int evaluateC(const BlocadePos *p, int d0, int d1) {
+  PROFILE_ENTER(eval);
+  int r = evaluateCImpl(p, d0, d1);
+  PROFILE_EXIT(eval);
+  return r;
+}
+#else
+#define evaluateC evaluateCImpl
+#endif
+
 // ---------------------------------------------------------------------------
 // SEARCH
 // ---------------------------------------------------------------------------
+// Transposition table DÙNG CHUNG giữa các luồng Lazy SMP.
+// An toàn "benign race": ghi các field trước, ghi KEY CUỐI (release); đọc thì
+// đọc key đầu (acquire) rồi validate — race chỉ gây mất entry, không bao giờ
+// dùng sai (key không khớp -> bỏ qua). move/score/depth/flag có thể đọc torn
+// nhưng chỉ dùng khi key khớp — vì key ghi sau cùng nên thấy key mới nghĩa là
+// các field đã ghi xong (release/acquire pair).
+typedef struct {
+  uint32_t *keyLo, *keyHi;
+  int32_t *move, *score;
+  int8_t *depth;
+  uint8_t *flag, *gen;
+  uint32_t mask;
+} SharedTT;
+
 typedef struct {
   int maxDepth;
   int timeMs;
@@ -350,13 +382,10 @@ typedef struct {
   int maxExt;
   int tierBDeep, tierBMid, tierBShallow;
   int lmrStart, lmrLate;
-  // tt
-  uint32_t ttMask;
-  uint32_t *ttKeyLo, *ttKeyHi;
-  int32_t *ttMove, *ttScore;
-  int8_t *ttDepth;
-  uint8_t *ttFlag, *ttGen;
+  // tt dùng chung (các luồng)
+  SharedTT *tt;
   uint8_t gen;
+  uint32_t seed;   // != 0 -> làm lệch thứ tự nước gốc (Lazy SMP)
   // pool
   int32_t poolMoves[POOL_SIZE], poolScores[POOL_SIZE];
   int16_t poolOwn[POOL_SIZE], poolOpp[POOL_SIZE];
@@ -386,8 +415,31 @@ typedef struct {
   jmp_buf jmp;
 } Searcher;
 
-static void searcherInit(Searcher *s) {
+static SharedTT *sharedTtNew(uint32_t bits) {
+  SharedTT *tt = (SharedTT *)calloc(1, sizeof(SharedTT));
+  size_t n = (size_t)1 << bits;
+  tt->keyLo = (uint32_t *)calloc(n, 4);
+  tt->keyHi = (uint32_t *)calloc(n, 4);
+  tt->move = (int32_t *)calloc(n, 4);
+  tt->score = (int32_t *)calloc(n, 4);
+  tt->depth = (int8_t *)calloc(n, 1);
+  tt->flag = (uint8_t *)calloc(n, 1);
+  tt->gen = (uint8_t *)calloc(n, 1);
+  tt->mask = (uint32_t)((1u << bits) - 1);
+  return tt;
+}
+
+static void sharedTtFree(SharedTT *tt) {
+  if (!tt) return;
+  free(tt->keyLo); free(tt->keyHi); free(tt->move); free(tt->score);
+  free(tt->depth); free(tt->flag); free(tt->gen);
+  free(tt);
+}
+
+static void searcherInit(Searcher *s, SharedTT *tt, uint32_t seed) {
   memset(s, 0, sizeof(*s));
+  s->tt = tt;
+  s->seed = seed;
   s->maxDepth = 20;
   s->timeMs = 1500;
   s->extDist = 2;
@@ -398,21 +450,7 @@ static void searcherInit(Searcher *s) {
   s->lmrStart = 4;
   s->lmrLate = 12;
   s->histScale = 10;
-  s->ttMask = (1u << TT_BITS) - 1;
-  size_t n = (size_t)1 << TT_BITS;
-  s->ttKeyLo = (uint32_t *)calloc(n, 4);
-  s->ttKeyHi = (uint32_t *)calloc(n, 4);
-  s->ttMove = (int32_t *)calloc(n, 4);
-  s->ttScore = (int32_t *)calloc(n, 4);
-  s->ttDepth = (int8_t *)calloc(n, 1);
-  s->ttFlag = (uint8_t *)calloc(n, 1);
-  s->ttGen = (uint8_t *)calloc(n, 1);
   s->gen = 1;
-}
-
-static void searcherFree(Searcher *s) {
-  free(s->ttKeyLo); free(s->ttKeyHi); free(s->ttMove); free(s->ttScore);
-  free(s->ttDepth); free(s->ttFlag); free(s->ttGen);
 }
 
 static void checkTime(Searcher *s) {
@@ -423,7 +461,7 @@ static void checkTime(Searcher *s) {
 }
 
 // ---------- genWalls (port search.mjs genWalls) ----------
-static void sortPool(Searcher *s, int off, int cnt) {
+static inline void sortPool(Searcher *s, int off, int cnt) {
   int32_t *mv = s->poolMoves, *sc = s->poolScores;
   int16_t *own = s->poolOwn, *opp = s->poolOpp;
   int8_t *kind = s->poolKind;
@@ -446,7 +484,7 @@ static int nearOk(const Searcher *s, int r, int c) {
          s->nearArr[(r + 1) * 9 + c] == g || s->nearArr[(r + 1) * 9 + c + 1] == g;
 }
 
-static int genWalls(Searcher *s, BlocadePos *pos, int side, int dm, int dO, int off, int cnt, int kb, int depth, int ply) {
+static int genWallsImpl(Searcher *s, BlocadePos *pos, int side, int dm, int dO, int off, int cnt, int kb, int depth, int ply) {
   int wLeft = side == 0 ? pos->w0 : pos->w1;
   if (wLeft <= 0) return cnt;
   int opp = 1 - side;
@@ -697,6 +735,17 @@ static int genWalls(Searcher *s, BlocadePos *pos, int side, int dm, int dO, int 
   return cnt;
 }
 
+#ifdef BC_PROFILE
+static int genWalls(Searcher *s, BlocadePos *pos, int side, int dm, int dO, int off, int cnt, int kb, int depth, int ply) {
+  PROFILE_ENTER(gw);
+  int r = genWallsImpl(s, pos, side, dm, dO, off, cnt, kb, depth, ply);
+  PROFILE_EXIT(gw);
+  return r;
+}
+#else
+#define genWalls genWallsImpl
+#endif
+
 // ---------- negamax ----------
 static int negamax(Searcher *s, BlocadePos *pos, int depth, int alpha, int beta, int ply, int d0, int d1, int ext);
 
@@ -719,14 +768,20 @@ static int negamax(Searcher *s, BlocadePos *pos, int depth, int alpha, int beta,
     if (s->pathLo[i] == (int32_t)hLo && s->pathHi[i] == (int32_t)hHi) return 0;
   s->pathLo[ply] = (int32_t)hLo; s->pathHi[ply] = (int32_t)hHi;
 
-  uint32_t ttIdx = ((hLo ^ (uint32_t)((uint32_t)hHi * 0x85ebca6bu))) & s->ttMask;
+  uint32_t ttIdx = ((hLo ^ (uint32_t)((uint32_t)hHi * 0x85ebca6bu))) & s->tt->mask;
   int ttMove = 0;
-  if (s->ttFlag[ttIdx] != 0 && s->ttKeyLo[ttIdx] == hLo && s->ttKeyHi[ttIdx] == hHi) {
-    ttMove = s->ttMove[ttIdx];
-    if (ply > 0 && s->ttDepth[ttIdx] >= depth) {
-      int sc = s->ttScore[ttIdx];
+  int32_t tmv = __atomic_load_n(&s->tt->move[ttIdx], __ATOMIC_RELAXED);
+  int32_t tsc = __atomic_load_n(&s->tt->score[ttIdx], __ATOMIC_RELAXED);
+  int8_t tdp = __atomic_load_n(&s->tt->depth[ttIdx], __ATOMIC_RELAXED);
+  uint8_t tfl = __atomic_load_n(&s->tt->flag[ttIdx], __ATOMIC_RELAXED);
+  uint32_t kLo = __atomic_load_n(&s->tt->keyLo[ttIdx], __ATOMIC_ACQUIRE);
+  uint32_t kHi = __atomic_load_n(&s->tt->keyHi[ttIdx], __ATOMIC_ACQUIRE);
+  if (tfl != 0 && kLo == hLo && kHi == hHi) {
+    ttMove = tmv;
+    if (ply > 0 && tdp >= depth) {
+      int sc = tsc;
       if (sc > MATE_BOUND) sc -= ply; else if (sc < -MATE_BOUND) sc += ply;
-      int f = s->ttFlag[ttIdx];
+      int f = tfl;
       if (f == 1) return sc;
       if (f == 2 && sc >= beta) return sc;
       if (f == 3 && sc <= alpha) return sc;
@@ -856,10 +911,17 @@ static int negamax(Searcher *s, BlocadePos *pos, int depth, int alpha, int beta,
   if (!s->stopped) {
     int st = best;
     if (st > MATE_BOUND) st += ply; else if (st < -MATE_BOUND) st -= ply;
-    if (s->ttFlag[ttIdx] == 0 || s->ttGen[ttIdx] != s->gen || depth >= s->ttDepth[ttIdx]) {
-      s->ttKeyLo[ttIdx] = hLo; s->ttKeyHi[ttIdx] = hHi;
-      s->ttMove[ttIdx] = bestMove; s->ttScore[ttIdx] = st;
-      s->ttDepth[ttIdx] = (int8_t)depth; s->ttFlag[ttIdx] = (uint8_t)flag; s->ttGen[ttIdx] = s->gen;
+    uint8_t oldFl = __atomic_load_n(&s->tt->flag[ttIdx], __ATOMIC_RELAXED);
+    uint8_t oldGen = __atomic_load_n(&s->tt->gen[ttIdx], __ATOMIC_RELAXED);
+    int8_t oldDp = __atomic_load_n(&s->tt->depth[ttIdx], __ATOMIC_RELAXED);
+    if (oldFl == 0 || oldGen != s->gen || depth >= oldDp) {
+      __atomic_store_n(&s->tt->move[ttIdx], bestMove, __ATOMIC_RELAXED);
+      __atomic_store_n(&s->tt->score[ttIdx], st, __ATOMIC_RELAXED);
+      __atomic_store_n(&s->tt->depth[ttIdx], (int8_t)depth, __ATOMIC_RELAXED);
+      __atomic_store_n(&s->tt->flag[ttIdx], (uint8_t)flag, __ATOMIC_RELAXED);
+      __atomic_store_n(&s->tt->gen[ttIdx], s->gen, __ATOMIC_RELAXED);
+      __atomic_store_n(&s->tt->keyLo[ttIdx], hLo, __ATOMIC_RELEASE);
+      __atomic_store_n(&s->tt->keyHi[ttIdx], hHi, __ATOMIC_RELEASE);
     }
   }
   return best;
@@ -885,7 +947,7 @@ static SearchResult searchRoot(Searcher *s, const BlocadePos *inputPos, int time
   s->nodes = 0;
   s->stopped = 0;
   s->gen = (uint8_t)((s->gen + 1) & 0xff);
-  if (s->gen == 0) { memset(s->ttGen, 0, (size_t)1 << TT_BITS); s->gen = 1; }
+  if (s->gen == 0) { memset(s->tt->gen, 0, (size_t)((uint64_t)s->tt->mask + 1)); s->gen = 1; }
 
   int side = pos.turn;
   int goalRow = side == 0 ? 0 : 8;
@@ -921,6 +983,17 @@ static SearchResult searchRoot(Searcher *s, const BlocadePos *inputPos, int time
     s->rootKind[i] = s->poolKind[i]; s->rootStatic[i] = s->poolScores[i]; s->rootScore[i] = -INF;
   }
   for (int i = 0; i < nRoot; i++) s->order[i] = i;
+  // Lazy SMP: mỗi luồng xáo TRỘN TOÀN BỘ thứ tự nước gốc bằng seed riêng ->
+  // nước "đầu tiên" (tìm sâu nhất) khác nhau giữa các luồng -> deep work phân
+  // tán, shared TT giúp các luồng dùng kết quả của nhau.
+  if (s->seed != 0) {
+    uint32_t x = s->seed;
+    for (int i = nRoot - 1; i > 0; i--) {
+      x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+      int j = (int)(x % (uint32_t)(i + 1));
+      int t = s->order[i]; s->order[i] = s->order[j]; s->order[j] = t;
+    }
+  }
 
   int bestMove = s->rootMoves[0], bestScore = -INF, completedDepth = 0;
   int64_t totalNodes = 0;
@@ -998,24 +1071,67 @@ static SearchResult searchRoot(Searcher *s, const BlocadePos *inputPos, int time
   return r;
 }
 
-// ---------------------------------------------------------------------------
-// API công khai
-// ---------------------------------------------------------------------------
 static int64_t g_last_nodes = 0;
+static int g_threads = 1;
+
+void bc_set_threads(int n) { g_threads = n < 1 ? 1 : (n > 4 ? 4 : n); }
 
 int64_t bc_last_nodes(void) { return g_last_nodes; }
+
+typedef struct {
+  const BlocadePos *pos;
+  int timeMs, maxDepth;
+  Searcher *s;
+  SearchResult r;
+} WorkerArg;
+
+static void *searchWorker(void *vp) {
+  WorkerArg *w = (WorkerArg *)vp;
+  w->r = searchRoot(w->s, w->pos, w->timeMs, w->maxDepth);
+  return NULL;
+}
 
 int bc_find_best_move(const BlocadePos *p, int timeMs, int maxDepth, int *scoreOut, int *depthOut) {
   initTables();
   initPop16();
-  Searcher s;
-  searcherInit(&s);
-  SearchResult r = searchRoot(&s, p, timeMs, maxDepth);
-  g_last_nodes = s.nodes;
-  if (scoreOut) *scoreOut = r.score;
-  if (depthOut) *depthOut = r.depth;
-  searcherFree(&s);
-  return r.move;
+  int n = g_threads;
+  SharedTT *tt = sharedTtNew(TT_BITS);
+  Searcher *ss = (Searcher *)calloc(n, sizeof(Searcher));
+  pthread_t *th = (pthread_t *)calloc(n, sizeof(pthread_t));
+  WorkerArg *args = (WorkerArg *)calloc(n, sizeof(WorkerArg));
+  for (int i = 0; i < n; i++) searcherInit(&ss[i], tt, (uint32_t)(i + 1) * 0x9e3779b9u);
+
+  if (n == 1) {
+    // đơn luồng: seed = 0 (không xáo trộn) -> hành vi như cũ
+    ss[0].seed = 0;
+    SearchResult r = searchRoot(&ss[0], p, timeMs, maxDepth);
+    g_last_nodes = ss[0].nodes;
+    free(ss); free(th); free(args);
+    sharedTtFree(tt);
+    if (scoreOut) *scoreOut = r.score;
+    if (depthOut) *depthOut = r.depth;
+    return r.move;
+  }
+
+  // Lazy SMP: N luồng chạy searchRoot độc lập (thứ tự nước gốc xáo trộn khác nhau),
+  // chia sẻ TT; lấy kết quả sâu nhất (nếu cùng depth -> điểm cao hơn).
+  for (int i = 0; i < n; i++) {
+    args[i].pos = p; args[i].timeMs = timeMs; args[i].maxDepth = maxDepth; args[i].s = &ss[i];
+    pthread_create(&th[i], NULL, searchWorker, &args[i]);
+  }
+  SearchResult best = { 0, -INF, 0, 0, 0 };
+  for (int i = 0; i < n; i++) {
+    pthread_join(th[i], NULL);
+    if (args[i].r.depth > best.depth ||
+        (args[i].r.depth == best.depth && args[i].r.score > best.score))
+      best = args[i].r;
+  }
+  g_last_nodes = best.nodes;
+  free(ss); free(th); free(args);
+  sharedTtFree(tt);
+  if (scoreOut) *scoreOut = best.score;
+  if (depthOut) *depthOut = best.depth;
+  return best.move;
 }
 
 // ---------------------------------------------------------------------------

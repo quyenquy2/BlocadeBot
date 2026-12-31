@@ -16,6 +16,7 @@
   c.manualColor = NO;     // mặc định tự nhận màu từ log
   c.timeMs = 4000;        // mạnh nhất mặc định
   c.depth = 16;
+  c.threads = 2;          // Lazy SMP: 2 luồng search song song (cân bằng pin/lợi ích)
   c.pollEvery = 0.6;
   // Toạ độ mặc định (chuẩn hoá 0..1) — đo từ screenshot thật (iPhone 16 Plus,
   // theme sáng): bàn vuông x[36-1246] y[616-1826] trong ảnh 1290x2796.
@@ -41,6 +42,7 @@
     if (d[@"myColor"]) c.myColor = [d[@"myColor"] intValue];
     if (d[@"timeMs"]) c.timeMs = [d[@"timeMs"] doubleValue];
     if (d[@"depth"]) c.depth = [d[@"depth"] intValue];
+    if (d[@"threads"]) c.threads = [d[@"threads"] intValue];
     if (d[@"pollEvery"]) c.pollEvery = [d[@"pollEvery"] doubleValue];
     if (d[@"manualColor"]) c.manualColor = [d[@"manualColor"] boolValue];
     BlocadeRects rr = c.rects;
@@ -68,6 +70,7 @@
     @"manualColor": @(self.manualColor),
     @"timeMs": @(self.timeMs),
     @"depth": @(self.depth),
+    @"threads": @(self.threads),
     @"pollEvery": @(self.pollEvery),
     @"board": NSStringFromCGRect(self.rects.board),
     @"tray": NSStringFromCGRect(self.rects.tray),

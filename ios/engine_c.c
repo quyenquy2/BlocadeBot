@@ -12,6 +12,7 @@
 #include <string.h>
 #include <setjmp.h>
 #include <time.h>
+#include <pthread.h>
 
 #ifndef CLOCK_MONOTONIC
 #define CLOCK_MONOTONIC 1
@@ -46,6 +47,28 @@ static double now_ms(void) {
   clock_gettime(CLOCK_MONOTONIC, &ts);
   return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1e6;
 }
+
+// ---- profiling (chỉ bật khi -DBC_PROFILE; không ảnh hưởng build thường) ----
+#ifdef BC_PROFILE
+#include <stdint.h>
+static inline uint64_t bc_rdtsc(void) {
+  unsigned lo, hi;
+  __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi));
+  return ((uint64_t)hi << 32) | lo;
+}
+static uint64_t g_cyc_bfs = 0, g_cyc_gw = 0, g_cyc_pawn = 0, g_cyc_eval = 0;
+static uint64_t g_cnt_bfs = 0, g_cnt_gw = 0, g_cnt_pawn = 0, g_cnt_eval = 0;
+#define PROFILE_ENTER(field) uint64_t _t_ = bc_rdtsc(); g_cnt_##field++;
+#define PROFILE_EXIT(field)  g_cyc_##field += bc_rdtsc() - _t_;
+void bc_profile_dump(void) {
+  fprintf(stderr,
+    "[profile] bfs: %lld calls %llu cyc | genWalls: %lld %llu | pawn: %lld %llu | eval: %lld %llu\n",
+    (long long)g_cnt_bfs, (unsigned long long)g_cyc_bfs,
+    (long long)g_cnt_gw, (unsigned long long)g_cyc_gw,
+    (long long)g_cnt_pawn, (unsigned long long)g_cyc_pawn,
+    (long long)g_cnt_eval, (unsigned long long)g_cyc_eval);
+}
+#endif
 
 // --- bảng bitmask tường (64 slot × 3 word) ---
 static uint32_t HU0[64], HU1[64], HU2[64];
@@ -87,10 +110,12 @@ static void addConf(uint32_t *lo, uint32_t *hi, int i, int j) {
   else hi[i] |= (1u << (j - 32));
 }
 
+static void initTablesOnce(void);
 static void initTables(void) {
-  static int done = 0;
-  if (done) return;
-  done = 1;
+  static pthread_once_t once = PTHREAD_ONCE_INIT;
+  pthread_once(&once, initTablesOnce);
+}
+static void initTablesOnce(void) {
   for (int r = 0; r < 8; r++)
     for (int c = 0; c < 8; c++) {
       int i = r * 8 + c;
@@ -155,18 +180,18 @@ static void clonePos(BlocadePos *dst, const BlocadePos *src) {
 // ---------------------------------------------------------------------------
 // Tường: truy cập + xung đột
 // ---------------------------------------------------------------------------
-static int fitsH(const BlocadePos *p, int slot) {
+static inline int fitsH(const BlocadePos *p, int slot) {
   return ((p->hLo & HCONF_LO[slot]) | (p->hHi & HCONF_HI[slot]) |
           (p->vLo & CROSS_LO[slot]) | (p->vHi & CROSS_HI[slot])) == 0;
 }
-static int fitsV(const BlocadePos *p, int slot) {
+static inline int fitsV(const BlocadePos *p, int slot) {
   return ((p->vLo & VCONF_LO[slot]) | (p->vHi & VCONF_HI[slot]) |
           (p->hLo & CROSS_LO[slot]) | (p->hHi & CROSS_HI[slot])) == 0;
 }
-static int hasH(const BlocadePos *p, int slot) {
+static inline int hasH(const BlocadePos *p, int slot) {
   return slot < 32 ? (p->hLo & (1u << slot)) != 0 : (p->hHi & (1u << (slot - 32))) != 0;
 }
-static int hasV(const BlocadePos *p, int slot) {
+static inline int hasV(const BlocadePos *p, int slot) {
   return slot < 32 ? (p->vLo & (1u << slot)) != 0 : (p->vHi & (1u << (slot - 32))) != 0;
 }
 static void toggleH(BlocadePos *p, int slot) {
@@ -183,7 +208,7 @@ static void toggleV(BlocadePos *p, int slot) {
 // ---------------------------------------------------------------------------
 // BFS bitmask (hàm nóng nhất — port 1:1 từ rules.mjs)
 // ---------------------------------------------------------------------------
-static int stepBlocked(const BlocadePos *p, int cell, int dir) {
+static inline int stepBlocked(const BlocadePos *p, int cell, int dir) {
   int w = cell / 27;
   uint32_t bit = 1u << (cell - 27 * w);
   if (dir == 0) return (p->bu[w] & bit) != 0;
@@ -192,8 +217,7 @@ static int stepBlocked(const BlocadePos *p, int cell, int dir) {
   return (p->br[w] & bit) != 0;
 }
 
-static int bfsDist(const BlocadePos *p, int cell, int goalRow) {
-  const uint32_t *bu = p->bu, *bd = p->bd, *bl = p->bl, *br = p->br;
+static inline int bfsDistImpl(const BlocadePos *p, int cell, int goalRow) {  const uint32_t *bu = p->bu, *bd = p->bd, *bl = p->bl, *br = p->br;
   int w = cell / 27;
   int off = cell - 27 * w;
   uint32_t f0 = 0, f1 = 0, f2 = 0;
@@ -253,7 +277,7 @@ static int bfsDist(const BlocadePos *p, int cell, int goalRow) {
 // ---------------------------------------------------------------------------
 // Nước đi quân (genPawnMoves)
 // ---------------------------------------------------------------------------
-static int genPawnMoves(const BlocadePos *p, int side, int *out) {
+static inline int genPawnMovesImpl(const BlocadePos *p, int side, int *out) {
   int from = side == 0 ? p->p0 : p->p1;
   int opp = side == 0 ? p->p1 : p->p0;
   int fr = from / 9, fc = from - fr * 9;
@@ -296,15 +320,35 @@ static int genPawnMoves(const BlocadePos *p, int side, int *out) {
   return n;
 }
 
+// wrapper đo (chỉ khi BC_PROFILE)
+#ifdef BC_PROFILE
+static int bfsDist(const BlocadePos *p, int cell, int goalRow) {
+  PROFILE_ENTER(bfs);
+  int r = bfsDistImpl(p, cell, goalRow);
+  PROFILE_EXIT(bfs);
+  return r;
+}
+static int genPawnMoves(const BlocadePos *p, int side, int *out) {
+  PROFILE_ENTER(pawn);
+  int r = genPawnMovesImpl(p, side, out);
+  PROFILE_EXIT(pawn);
+  return r;
+}
+#else
+#define bfsDist bfsDistImpl
+#define genPawnMoves genPawnMovesImpl
+#endif
+
 // ---------------------------------------------------------------------------
 // bfsPath (path tường) + blockingSlots
 // ---------------------------------------------------------------------------
-static int _pSeen[81];
-static int _pSeenGen = 0;
-static int16_t _pParent[81];
-static int32_t _pQ[81];
+// scratch _Thread_local: mỗi luồng search một bản riêng (an toàn khi chạy song song)
+static _Thread_local int _pSeen[81];
+static _Thread_local int _pSeenGen = 0;
+static _Thread_local int16_t _pParent[81];
+static _Thread_local int32_t _pQ[81];
 
-static int bfsPath(const BlocadePos *p, int cell, int goalRow, int16_t *out) {
+static inline int bfsPath(const BlocadePos *p, int cell, int goalRow, int16_t *out) {
   if (cell / 9 == goalRow) { out[0] = cell; return 1; }
   _pSeenGen++;
   int *seen = _pSeen;
@@ -330,7 +374,7 @@ static int bfsPath(const BlocadePos *p, int cell, int goalRow, int16_t *out) {
   return len;
 }
 
-static int blockingSlots(int a, int b, int *outSlots) {
+static inline int blockingSlots(int a, int b, int *outSlots) {
   int ar = a / 9, ac = a - ar * 9;
   int n = 0;
   if (b == a - 9) {

@@ -210,6 +210,7 @@ __attribute__((constructor))
 static void BlocadeBotEntry(void) {
   g_cfg = [BlocadeConfig loadOrCreate];
   g_botQ = dispatch_queue_create("blocade.bot", DISPATCH_QUEUE_SERIAL);
+  [BlocadeEngineBridge setThreads:g_cfg.threads];
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
     [BlocadeControl setReloadHandler:^{
       // bấm nút = suy nghĩ + gợi ý NGAY (thủ công, không tự chạy)

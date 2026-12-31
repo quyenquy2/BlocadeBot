@@ -42,6 +42,13 @@ int    bc_find_best_move(const BlocadePos *p, int timeMs, int maxDepth,
                          int *scoreOut, int *depthOut);
 // nodes của lần bc_find_best_move gần nhất (đo tốc độ)
 int64_t bc_last_nodes(void);
+// số luồng search song song (Lazy SMP): 1..4, mặc định 3
+void bc_set_threads(int n);
+
+#ifdef BC_PROFILE
+// in breakdown thời gian theo hàm nóng (chỉ bật khi -DBC_PROFILE)
+void bc_profile_dump(void);
+#endif
 
 // --- trạng thái tăng dần (thay cho __bcSync/__bcBest của JS) ---
 void   bc_sync_reset(void);
