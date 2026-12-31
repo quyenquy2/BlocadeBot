@@ -23,7 +23,7 @@ LDFLAGS := -dynamiclib \
            -framework QuartzCore \
            -install_name @executable_path/BlocadeBot.dylib
 
-OBJS := BlocadeBotEntry.o BlocadeEngineBridge.o BoardReader.o TapInjector.o HintOverlay.o BlocadeControl.o GameLogReader.o BlocadeConfig.o engine_c.o
+OBJS := BlocadeBotEntry.o BlocadeEngineBridge.o BoardReader.o TapInjector.o HintOverlay.o BlocadeControl.o GameLogReader.o BlocadeConfig.o engine_c.o engine_book.o engine_book_data.o
 
 all: BlocadeBot.dylib
 

@@ -161,6 +161,42 @@ static void readAndDecide(int attempt) {
   [BoardReader log:@"[reload] tap: csv=%d luot=%@ local=%@ timeLeft=%.0fs", csvCount, turn ? @"Xanh" : @"Đỏ",
       local < 0 ? @"?" : (local ? @"Xanh" : @"Đỏ"), remain];
 
+  // state không đáng tin (nước lạ/không hiểu) — KHÔNG gợi ý từ state cũ kẻo
+  // gợi ý kẹt mãi một nước; chỉ log để chẩn đoán.
+  BOOL syncOk = [sync isEqualToString:@"OK"] || [sync isEqualToString:@"RESET"] || [sync isEqualToString:@"TRUNC"];
+  if (!syncOk) {
+    [BoardReader log:@"[reload] SYNC LỖI: %@ (csv=%d) — bo qua, khong goi y tu state cu", sync, csvCount];
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [BlocadeControl setThinking:NO];
+      [HintOverlay hide];
+    });
+    g_busy = NO;
+    return;
+  }
+
+  // BOOK khai cuộc: thế cờ có trong book -> gợi ý NGAY (không search, không
+  // tốn giờ). Nước book là nước của bên được đi tại thế cờ đó.
+  NSString *bookMove = [BlocadeEngineBridge bookMove];
+  if (bookMove) {
+    CGPoint tap = CGPointZero, wf = CGPointZero, wt = CGPointZero;
+    BOOL isWall = NO;
+    if (moveToPoints(bookMove, g_cfg, &tap, &wf, &wt, &isWall)) {
+      if (g_cfg.autoPlay) {
+        BOOL ok = isWall ? [TapInjector dragFrom:wf to:wt steps:10] : [TapInjector tapAtPoint:tap];
+        [BoardReader log:@"[auto-book] %@ -> %@", bookMove, ok ? @"OK" : @"THAT BAI"];
+      } else {
+        CGPoint pt = isWall ? wt : tap;
+        dispatch_async(dispatch_get_main_queue(), ^{
+          [HintOverlay showHintMove:bookMove to:pt isWall:isWall];
+        });
+        [BoardReader log:@"[book] %@ (csv=%d, local=%d)", bookMove, csvCount, local];
+      }
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{ [BlocadeControl setThinking:NO]; });
+    g_busy = NO;
+    return;
+  }
+
   // Ngân sách nghĩ tự điều chỉnh theo ĐỒNG HỒ: còn nhiều giờ -> tối đa 12s;
   // hết giờ dần -> co lại (tối đa 15% số giờ còn lại, chặn 1.5s..12s) để
   // không bao giờ cháy giờ giữa ván 5 phút.
@@ -174,15 +210,6 @@ static void readAndDecide(int attempt) {
   NSString *best = [BlocadeEngineBridge bestMoveWithTimeMs:kTimeMs depth:kDepth];
   dispatch_async(dispatch_get_main_queue(), ^{ [BlocadeControl setThinking:NO]; });
   g_busy = NO;
-
-  BOOL syncOk = [sync isEqualToString:@"OK"] || [sync isEqualToString:@"RESET"] || [sync isEqualToString:@"TRUNC"];
-  if (!syncOk) {
-    // state không đáng tin (nước lạ/không hiểu) — KHÔNG gợi ý từ state cũ kẻo
-    // gợi ý kẹt mãi một nước; chỉ log để chẩn đoán.
-    [BoardReader log:@"[reload] SYNC LỖI: %@ (csv=%d) — bo qua, khong goi y tu state cu", sync, csvCount];
-    dispatch_async(dispatch_get_main_queue(), ^{ [HintOverlay hide]; });
-    return;
-  }
 
   NSArray *parts = [best componentsSeparatedByString:@"|"];
   if (parts.count >= 6 && [parts[3] isEqualToString:@"1"]) {
@@ -213,7 +240,7 @@ static void readAndDecide(int attempt) {
   }
 }
 
-#define BLOCADE_BOT_VERSION "v2B"
+#define BLOCADE_BOT_VERSION "v3book"
 __attribute__((constructor))
 static void BlocadeBotEntry(void) {
   g_cfg = [BlocadeConfig loadOrCreate];
@@ -238,6 +265,6 @@ static void BlocadeBotEntry(void) {
     [HintOverlay configureBoard:g_cfg.rects.board]; // vẽ toạ độ a-i / 1-9 quanh bàn
     [HintOverlay setFlip:g_cfg.flip];
     [HintOverlay setVisible:g_cfg.enabled];
-    [BoardReader log:@"Bot khoi dong %s (enabled=%d myColor=%d flip=%d threads=%d)", BLOCADE_BOT_VERSION, g_cfg.enabled, g_cfg.myColor, g_cfg.flip, g_cfg.threads];
+    [BoardReader log:@"Bot khoi dong %s (enabled=%d myColor=%d flip=%d threads=%d book=%d)", BLOCADE_BOT_VERSION, g_cfg.enabled, g_cfg.myColor, g_cfg.flip, g_cfg.threads, [BlocadeEngineBridge bookCount]];
   });
 }

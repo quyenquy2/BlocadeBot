@@ -1386,3 +1386,9 @@ const char *bc_best(int timeMs, int maxDepth) {
   snprintf(g_best_ret, sizeof(g_best_ret), "%s|%d|%d|%d|%d|%s|%d", mtext, score, depth, ok ? 1 : 0, g_sync_pos.turn, fen, fromCell);
   return g_best_ret;
 }
+
+// Nước đi từ book khai cuộc cho state bc_sync hiện tại (0 nếu không có / chưa có state)
+int bc_sync_book_move(void) {
+  if (!g_sync_has) return 0;
+  return bc_book_move(&g_sync_pos);
+}

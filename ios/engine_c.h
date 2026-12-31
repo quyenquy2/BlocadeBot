@@ -60,6 +60,12 @@ const char *bc_best(int timeMs, int maxDepth);
 void   bc_sync_set_path(const char *path);
 int    bc_sync_load(void);   // 1 nếu khôi phục được
 
+// --- book khai cuộc (engine_book.c) ---
+int    bc_book_load(void);                 // nạp book nhúng, trả số vị trí (gọi 1 lần)
+int    bc_book_count(void);
+int    bc_book_move(const BlocadePos *p);  // move int từ book, 0 nếu không có
+int    bc_sync_book_move(void);            // move từ book cho state bc_sync hiện tại (0 nếu không có)
+
 #ifdef __cplusplus
 }
 #endif

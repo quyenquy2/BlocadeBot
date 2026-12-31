@@ -15,6 +15,9 @@
 + (NSString *)legalMovesFromFEN:(NSString *)fen;
 // Bấm nút "ván mới": xoá trạng thái tăng dần của engine (bc_sync)
 + (void)resetState;
+// Book khai cuộc: nước đi từ book cho state hiện tại (nil nếu không có), + số vị trí
++ (NSString *)bookMove;
++ (int)bookCount;
 // số luồng search song song (Lazy SMP)
 + (void)setThreads:(int)n;
 // đặt đường lưu state + khôi phục sau app restart

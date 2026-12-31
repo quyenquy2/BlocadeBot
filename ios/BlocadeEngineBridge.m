@@ -62,6 +62,18 @@
   bc_sync_reset();
 }
 
++ (NSString *)bookMove {
+  int m = bc_sync_book_move();
+  if (m <= 0) return nil;
+  char mt[8];
+  bc_move_to_text(m, mt);
+  return [NSString stringWithUTF8String:mt];
+}
+
++ (int)bookCount {
+  return bc_book_count();
+}
+
 + (void)setThreads:(int)n {
   bc_set_threads(n);
 }
@@ -73,6 +85,7 @@
   NSString *path = [dir stringByAppendingPathComponent:@"state.dat"];
   bc_sync_set_path(path.UTF8String);
   bc_sync_load();   // khôi phục state nếu log bị mất phần đầu (app restart)
+  bc_book_load();   // nạp book khai cuộc nhúng (engine_book_data.c)
 }
 
 @end
