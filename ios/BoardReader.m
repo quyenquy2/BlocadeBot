@@ -19,6 +19,11 @@
   va_list ap; va_start(ap, fmt);
   NSString *s = [[NSString alloc] initWithFormat:fmt arguments:ap];
   va_end(ap);
+  // timestamp để chẩn đoán thứ tự sự kiện (tap trước/sau khi trận bắt đầu)
+  static NSDateFormatter *df;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{ df = [[NSDateFormatter alloc] init]; df.dateFormat = @"HH:mm:ss.SSS"; });
+  s = [NSString stringWithFormat:@"%@ %@", [df stringFromDate:[NSDate date]], s];
   NSLog(@"[BlocadeBot] %@", s);
   NSArray *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
   NSString *dir = [paths.firstObject stringByAppendingPathComponent:@"BlocadeBot"];

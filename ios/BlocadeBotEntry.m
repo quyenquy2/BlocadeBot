@@ -207,6 +207,7 @@ static void readAndDecide(int attempt) {
   }
 }
 
+#define BLOCADE_BOT_VERSION "v56e1ec9"
 __attribute__((constructor))
 static void BlocadeBotEntry(void) {
   g_cfg = [BlocadeConfig loadOrCreate];
@@ -231,6 +232,6 @@ static void BlocadeBotEntry(void) {
     [HintOverlay configureBoard:g_cfg.rects.board]; // vẽ toạ độ a-i / 1-9 quanh bàn
     [HintOverlay setFlip:g_cfg.flip];
     [HintOverlay setVisible:g_cfg.enabled];
-    [BoardReader log:@"Bot khoi dong (enabled=%d myColor=%d flip=%d)", g_cfg.enabled, g_cfg.myColor, g_cfg.flip];
+    [BoardReader log:@"Bot khoi dong %s (enabled=%d myColor=%d flip=%d threads=%d)", BLOCADE_BOT_VERSION, g_cfg.enabled, g_cfg.myColor, g_cfg.flip, g_cfg.threads];
   });
 }
