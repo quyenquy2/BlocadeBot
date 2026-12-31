@@ -1224,9 +1224,11 @@ static const char *applyAllC(BlocadePos *pos, const char **moves, int n) {
 }
 
 void bc_sync_reset(void) {
-  g_sync_has = 0;
+  // nút 🆕 = sẵn sàng VÁN MỚI: đặt bàn trống (bc_best tính được nước mở đầu)
+  bc_new_game(&g_sync_pos);
+  g_sync_has = 1;
   g_sync_csv[0] = 0;
-  if (g_state_path[0]) remove(g_state_path);   // nút 🆕 = reset hẳn, bỏ state cũ
+  if (g_state_path[0]) remove(g_state_path);
 }
 
 const char *bc_sync(const char *csv) {
@@ -1285,6 +1287,16 @@ const char *bc_sync(const char *csv) {
         bc_sync_save();
         return "RESET";
       }
+    }
+    // VÁN ĐÃ KẾT THÚC (có người thắng ở CUỐI CSV): đưa về bàn TRỐNG để bc_best
+    // tính sẵn nước MỞ ĐẦU của ván kế — app rematch có thể 40s sau mới ghi state
+    // ván mới, nên không thể tính trên bàn "game over" của ván cũ.
+    if ((scan.p0 / 9) == 0 || (scan.p1 / 9) == 8) {
+      bc_new_game(&g_sync_pos);
+      g_sync_has = 1;
+      g_sync_csv[0] = 0;
+      bc_sync_save();
+      return "RESET";
     }
   }
 
