@@ -108,7 +108,7 @@ static void readAndDecide(int attempt) {
   [GameLogReader readMovesCSV:&csv turnOut:&turn localOut:&local remainingOut:&remain];
   updateLocalColor(local);
 
-  if (!csv || csv.length == 0 || turn < 0) {
+  if (!csv || turn < 0) {
     if (attempt < kMaxAttempts) {
       [BoardReader log:@"[reload] tap: chua co data game (thu %d/%d), doc lai...", attempt + 1, kMaxAttempts];
       dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)),
@@ -151,7 +151,7 @@ static void readAndDecide(int attempt) {
     return;
   }
 
-  int csvCount = (int)[csv componentsSeparatedByString:@","].count;
+  int csvCount = csv.length > 0 ? (int)[csv componentsSeparatedByString:@","].count : 0;
   [BoardReader log:@"[reload] tap: csv=%d luot=%@ local=%@ timeLeft=%.0fs", csvCount, turn ? @"Xanh" : @"Đỏ",
       local < 0 ? @"?" : (local ? @"Xanh" : @"Đỏ"), remain];
 

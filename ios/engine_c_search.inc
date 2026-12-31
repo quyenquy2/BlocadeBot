@@ -1231,7 +1231,14 @@ void bc_sync_reset(void) {
 
 const char *bc_sync(const char *csv) {
   initTables();
-  if (!csv || !csv[0]) { g_sync_has = 0; g_sync_csv[0] = 0; return "OK"; }
+  if (!csv || !csv[0]) {
+    // Ván mới mở đầu (log có mốc v=1, chưa có nước nào): dựng bàn TRỐNG để
+    // bc_best tính được NƯỚC MỞ ĐẦU (không phải "không có game").
+    if (!g_sync_has) { bc_new_game(&g_sync_pos); g_sync_has = 1; }
+    g_sync_csv[0] = 0;
+    bc_sync_save();
+    return "OK";
+  }
   int newLen = 0;
   const char *newM[512];
   char buf[8192];
