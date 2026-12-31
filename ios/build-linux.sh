@@ -8,15 +8,15 @@
 #      hoặc gói clang + lld của distro (sudo apt install clang lld).
 #    - iOS SDK (headers + .tbd stubs): tự tải iPhoneOS16.5.sdk từ theos/sdks
 #      về ~/.cache/ios-sdk (hoặc đặt IOS_SDK=/duong/dan/iPhoneOSXX.sdk).
-#    - node (>=18): bundle engine (src/*.mjs -> ios/engine.cjs).
 #
 #  Dùng:
 #    ./ios/build-linux.sh
 #    IOS_SDK=/path/iPhoneOS16.5.sdk ./ios/build-linux.sh
 #    CLEAN=1 ./ios/build-linux.sh
 #
-#  Kết quả: ios/BlocadeBot.dylib (Mach-O arm64, __TEXT,__engine nhúng sẵn,
-#  đã ký ad-hoc — ESign/Sideloadly sẽ ký lại bằng p12 của bạn khi inject).
+#  Kết quả: ios/BlocadeBot.dylib (Mach-O arm64, đã ký ad-hoc — ESign/Sideloadly
+#  sẽ ký lại bằng p12 của bạn khi inject). Engine C (engine_c.c) biên dịch
+#  thẳng vào dylib, không cần JavaScriptCore.
 # ============================================================================
 set -euo pipefail
 
@@ -61,7 +61,6 @@ TOOLCHAIN="$(find_toolchain || true)"
 [[ -n "$TOOLCHAIN" ]] || die "Không tìm thấy clang + ld64.lld. Cài Android NDK (r26+) hoặc 'sudo apt install clang lld', hoặc đặt IOS_CC=/duong/dan/clang"
 CLANG="$TOOLCHAIN/clang"
 [[ -x "$CLANG" ]] || CLANG="$(command -v clang)"
-command -v node >/dev/null 2>&1 || die "Cần node (>=18) để chạy ios/tools/bundle-engine.mjs"
 log "clang: $CLANG"
 "$CLANG" --version | head -1
 
@@ -79,15 +78,12 @@ fi
 [[ -d "$SDK/System/Library/Frameworks" ]] || die "IOS_SDK không hợp lệ: $SDK"
 log "SDK: $SDK"
 
-# --- 3. Bundle engine -------------------------------------------------------
-log "Bundle engine..."
-node "$HERE/tools/bundle-engine.mjs" "$HERE/engine.cjs"
-
-# --- 4. Compile -------------------------------------------------------------
+# --- 3. Compile -------------------------------------------------------------
 if [[ "${CLEAN:-0}" == "1" ]]; then rm -rf "$BUILD_DIR"; fi
 mkdir -p "$BUILD_DIR"
 
 CFLAGS=(-fobjc-arc -Os -isysroot "$SDK" -target "$TARGET" -I"$HERE" -Wno-deprecated-declarations)
+CFLAGS_C=(-Os -isysroot "$SDK" -target "$TARGET" -I"$HERE" -std=gnu99)
 OBJS=()
 for src in "$HERE"/*.m; do
   name="$(basename "${src%.m}")"
@@ -96,14 +92,21 @@ for src in "$HERE"/*.m; do
   "$CLANG" "${CFLAGS[@]}" -c "$src" -o "$obj"
   OBJS+=("$obj")
 done
+for src in "$HERE"/*.c; do
+  [[ "$(basename "$src")" == "test_"* ]] && continue
+  name="$(basename "${src%.c}")"
+  obj="$BUILD_DIR/$name.o"
+  log "CC  $name.c"
+  "$CLANG" "${CFLAGS_C[@]}" -c "$src" -o "$obj"
+  OBJS+=("$obj")
+done
 
-# --- 5. Link -----------------------------------------------------------------
+# --- 4. Link -----------------------------------------------------------------
 log "LD  $(basename "$OUT")"
 "$CLANG" -fuse-ld=lld -target "$TARGET" -isysroot "$SDK" -dynamiclib \
   -o "$OUT" "${OBJS[@]}" \
   -framework Foundation -framework UIKit -framework CoreGraphics \
-  -framework QuartzCore -framework JavaScriptCore \
-  -Wl,-sectcreate,__TEXT,__engine,"$HERE/engine.cjs" \
+  -framework QuartzCore \
   -Wl,-install_name,@executable_path/BlocadeBot.dylib \
   -Wl,-adhoc_codesign
 

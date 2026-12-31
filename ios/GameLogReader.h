@@ -18,6 +18,6 @@
 //               A = đồng hồ Đỏ, B = đồng hồ Xanh), -1 = chưa rõ
 + (void)readMovesCSV:(NSString *_Nullable *_Nonnull)csvOut
              turnOut:(int *_Nonnull)turnOut
-           localOut:(int *_NonNull)localOut
+           localOut:(int *_Nonnull)localOut
         remainingOut:(double *_Nonnull)remainingOut;
 @end
