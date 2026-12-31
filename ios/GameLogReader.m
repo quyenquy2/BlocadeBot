@@ -70,8 +70,15 @@ static NSString *documentsPath(void) {
   // dòng v=1 (như ván người chơi đi trước) nên quét từ v=1 sẽ bỏ sót.
   NSInteger gameStartLine = [states[start][0] integerValue];
   NSInteger scanStart = lastV0Line >= 0 ? lastV0Line : gameStartLine;
+  // CHỈ quét trong ván hiện tại: dừng ở state v=1 của ván KẾ (nếu có). Không
+  // giới hạn thì "sent move" của ván SAU (CSV tích lũy nhiều ván) lọt vào làm
+  // sai màu ván đang chơi.
+  NSInteger scanEnd = lines.count;
+  for (NSInteger i = start + 1; i < states.count; i++) {
+    if ([states[i][1] intValue] == 1) { scanEnd = [states[i][0] integerValue]; break; }
+  }
   *localOut = -1;
-  for (NSInteger li = scanStart; li < lines.count; li++) {
+  for (NSInteger li = scanStart; li < scanEnd; li++) {
     NSString *l = lines[li];
     NSRange rs = [l rangeOfString:@"sent move "];
     if (rs.location != NSNotFound) {

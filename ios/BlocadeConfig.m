@@ -52,6 +52,11 @@
     if (d[@"turnBlue"]) { rr.turnBlue = CGRectFromString(d[@"turnBlue"]); }
     c.rects = rr;
   }
+  // manualColor: LUÔN tắt — khóa tay (⇅) từ bản cũ để lại trong plist gây KẸT
+  // MÀU vĩnh viễn: A-inference + updateLocalColor bị vô hiệu -> bot tưởng mình
+  // luôn là Xanh -> reject mọi tap ở ván 2+ (lỗi "chua toi luot" triền miên).
+  // Giờ màu luôn tự nhận từ lượt bấm (A) và nước đi thật; ⇅ chỉ là chỉnh TẠM.
+  c.manualColor = NO;
   // flip mặc định theo màu đã biết (màu Xanh dương -> lật bàn 180°)
   c.flip = (c.myColor == 1);
   return c;

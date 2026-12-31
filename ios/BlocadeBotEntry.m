@@ -73,10 +73,11 @@ static BOOL moveToPoints(NSString *move, BlocadeConfig *cfg,
 
 // ---------------------------------------------------------------------------
 // Cập nhật màu người chơi cục bộ (từ log) -> lật toạ độ + đánh số đúng chiều
+// LUÔN chạy (không còn khóa tay): màu luôn theo lượt bấm (A) và nước đi thật;
+// nếu bấm ⇅ nhầm thì lần reload kế tự trả về đúng.
 // ---------------------------------------------------------------------------
 static void updateLocalColor(int local) {
   if (local < 0) return;
-  if (g_cfg.manualColor) return;   // người dùng đã tự bấm ⇅ — không ghi đè
   if (g_cfg.myColor != local || g_cfg.flip != (local == 1)) {
     g_cfg.myColor = local;
     g_cfg.flip = (local == 1);
@@ -106,11 +107,11 @@ static void readAndDecide(int attempt) {
   int turn = -1, local = -1;
   double remain = -1;
   [GameLogReader readMovesCSV:&csv turnOut:&turn localOut:&local remainingOut:&remain];
-  // A: chưa nhận ra màu (local<?) mà có ván đang chạy (turn>=0) và không khóa
-  // tay -> SUY MÀU: bên đang được đi = người chơi (vì họ vừa bấm nút). Tự đúng
-  // ngay nước đầu và khi đổi ván; nếu suy nhầm (bấm lúc đối thủ đang nghĩ) thì
-  // nước đi thật của bạn sẽ tự sửa lại.
-  if (local < 0 && !g_cfg.manualColor && turn >= 0) {
+  // A: chưa nhận ra màu (local<0) mà có ván đang chạy (turn>=0) -> SUY MÀU:
+  // bên đang được đi = người chơi (vì họ vừa bấm nút). LUÔN chạy (không có
+  // khóa tay) -> tự đúng ngay nước đầu và khi đổi ván; nếu suy nhầm (bấm lúc
+  // đối thủ đang nghĩ) thì nước đi thật của bạn sẽ tự sửa lại.
+  if (local < 0 && turn >= 0) {
     local = turn;
   }
   updateLocalColor(local);
@@ -131,16 +132,14 @@ static void readAndDecide(int attempt) {
     return;
   }
 
-  // đồng bộ state (rẻ) TRƯỚC gate lượt: phát hiện ván mới (RESET) -> trả quyền
-  // nhận màu tự động, không để màu tay (⇅) kẹt sang ván sau
+  // đồng bộ state (rẻ) TRƯỚC gate lượt: phát hiện ván mới (RESET) -> bàn trống
   NSString *sync = [BlocadeEngineBridge syncFromCSV:csv];
-  if (g_cfg.manualColor && [sync isEqualToString:@"RESET"]) {
-    g_cfg.manualColor = NO;
-    [g_cfg save];
-  }
 
-  BOOL unknownLocal = (local < 0 && !g_cfg.manualColor);
-  int myTurn = (local >= 0 && !g_cfg.manualColor) ? local : g_cfg.myColor;
+  // GATE LƯỢT: chỉ reject khi BIẾT CHẮC màu từ nước đi thật của ván này
+  // (local>=0) và khác lượt đang đi. Khi chưa biết màu (local<0 — ván mới chưa
+  // có nước nào) thì KHÔNG chặn: gợi ý cho bên được đi (A đã suy local=turn).
+  BOOL unknownLocal = (local < 0);
+  int myTurn = (local >= 0) ? local : g_cfg.myColor;
   if (!unknownLocal && turn != myTurn) {
     if (attempt < kMaxAttempts) {
       [BoardReader log:@"[reload] tap: chua toi luot (dang luot %@), thu %d/%d — doc lai...",
@@ -214,7 +213,7 @@ static void readAndDecide(int attempt) {
   }
 }
 
-#define BLOCADE_BOT_VERSION "vA12s"
+#define BLOCADE_BOT_VERSION "v2A"
 __attribute__((constructor))
 static void BlocadeBotEntry(void) {
   g_cfg = [BlocadeConfig loadOrCreate];
