@@ -106,6 +106,13 @@ static void readAndDecide(int attempt) {
   int turn = -1, local = -1;
   double remain = -1;
   [GameLogReader readMovesCSV:&csv turnOut:&turn localOut:&local remainingOut:&remain];
+  // A: chưa nhận ra màu (local<?) mà có ván đang chạy (turn>=0) và không khóa
+  // tay -> SUY MÀU: bên đang được đi = người chơi (vì họ vừa bấm nút). Tự đúng
+  // ngay nước đầu và khi đổi ván; nếu suy nhầm (bấm lúc đối thủ đang nghĩ) thì
+  // nước đi thật của bạn sẽ tự sửa lại.
+  if (local < 0 && !g_cfg.manualColor && turn >= 0) {
+    local = turn;
+  }
   updateLocalColor(local);
 
   if (!csv || turn < 0) {
@@ -155,14 +162,14 @@ static void readAndDecide(int attempt) {
   [BoardReader log:@"[reload] tap: csv=%d luot=%@ local=%@ timeLeft=%.0fs", csvCount, turn ? @"Xanh" : @"Đỏ",
       local < 0 ? @"?" : (local ? @"Xanh" : @"Đỏ"), remain];
 
-  // Ngân sách nghĩ tự điều chỉnh theo ĐỒNG HỒ: còn nhiều giờ -> tối đa 15s;
-  // hết giờ dần -> co lại (tối đa 15% số giờ còn lại, chặn 1.5s..15s) để
+  // Ngân sách nghĩ tự điều chỉnh theo ĐỒNG HỒ: còn nhiều giờ -> tối đa 12s;
+  // hết giờ dần -> co lại (tối đa 15% số giờ còn lại, chặn 1.5s..12s) để
   // không bao giờ cháy giờ giữa ván 5 phút.
   const int kDepth = 20;           // độ sâu tối đa
-  NSInteger kTimeMs = 15000;
+  NSInteger kTimeMs = 12000;
   if (remain > 0) {
     kTimeMs = (NSInteger)(remain * 150.0);   // 15% số giây * 1000ms
-    if (kTimeMs > 15000) kTimeMs = 15000;
+    if (kTimeMs > 12000) kTimeMs = 12000;
     if (kTimeMs < 1500)  kTimeMs = 1500;
   }
   NSString *best = [BlocadeEngineBridge bestMoveWithTimeMs:kTimeMs depth:kDepth];
@@ -207,7 +214,7 @@ static void readAndDecide(int attempt) {
   }
 }
 
-#define BLOCADE_BOT_VERSION "vmultivans"
+#define BLOCADE_BOT_VERSION "vA12s"
 __attribute__((constructor))
 static void BlocadeBotEntry(void) {
   g_cfg = [BlocadeConfig loadOrCreate];

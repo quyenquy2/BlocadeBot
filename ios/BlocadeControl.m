@@ -171,14 +171,14 @@ static void attachToScene(UIWindow *win) {
   if (g_reload) g_reload();   // RELOAD ngay (suy nghĩ + gợi ý)
 }
 
-// NHẤN GIỮ NÚT LẬT BÀN (⇅): lật bàn thủ công — ưu tiên hoàn toàn
-// (số + gợi ý + ĐÚNG LƯỢT theo màu đã chọn) cho tới khi sang ván mới.
+// NHẤN GIỮ NÚT LẬT BÀN (⇅): lật bàn + đảo màu — chỉ là chỉnh TẠM, KHÔNG khóa
+// (manualColor bỏ): bot vẫn tự nhận màu từ lượt bấm (A) và nước đi thật, nên
+// bấm nhầm khi màu đang đúng sẽ tự trả về đúng ở lần reload kế tiếp.
 + (void)flipLongPressed:(UILongPressGestureRecognizer *)g {
   if (g.state != UIGestureRecognizerStateBegan) return;
   if (!g_cfg) return;
   g_cfg.flip = !g_cfg.flip;
   g_cfg.myColor = g_cfg.flip ? 1 : 0;
-  g_cfg.manualColor = YES;   // tay chọn — không để tự động ghi đè
   [g_cfg save];
   [HintOverlay setFlip:g_cfg.flip];
   [self refresh];
