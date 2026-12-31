@@ -38,7 +38,10 @@ static NSString *documentsPath(void) {
       NSRange rLast = [l rangeOfString:@" last="];
       NSRange rCp = [l rangeOfString:@" cp="];
       if (rLast.location != NSNotFound && rCp.location != NSNotFound &&
-          rLast.location > rV.location + rV.length && rCp.location > rLast.location + rLast.length) {
+          rLast.location > rV.location + rV.length && rCp.location >= rLast.location + rLast.length) {
+        // LƯU Ý: dùng ">=" chứ không phải ">": khi "last=" RỖNG (state v=1 đầu ván
+        // mới, state v=0 mốc reset) thì rCp nằm ĐÚNG tại rLast+6; dùng ">" sẽ loại
+        // bỏ các dòng này -> start/scan màu bám nhầm vào ván cũ (lỗi kẹt màu).
         NSString *v = [l substringWithRange:NSMakeRange(rV.location + rV.length,
                                                        rLast.location - (rV.location + rV.length))];
         NSString *mv = [l substringWithRange:NSMakeRange(rLast.location + rLast.length,
@@ -65,11 +68,13 @@ static NSString *documentsPath(void) {
   // lượt: cp của state cuối cùng
   *turnOut = [states.lastObject[3] intValue] - 1; // 1->0(Đỏ), 2->1(Xanh)
 
-  // màu local: dòng "sent move" ĐẦU TIÊN TRONG ván hiện tại. Quét từ mốc v=0
-  // (kết thúc ván trước) — vì nước đi ĐẦU TIÊN của ván mới có thể ghi TRƯỚC
-  // dòng v=1 (như ván người chơi đi trước) nên quét từ v=1 sẽ bỏ sót.
+  // màu local: dòng "sent move" ĐẦU TIÊN TRONG ván hiện tại. Bắt đầu đúng từ
+  // dòng state v=1 của ván này (đã được parse — xem fix điều kiện >= ở trên):
+  // KHÔNG dùng lastV0Line vì đó là mốc của ván cũ, quét từ đó sẽ lấy nhầm nước
+  // đi của ván trước làm màu. Nếu nước đi đầu ghi trước dòng v=1 (hiếm) thì
+  // local=-1 và A-inference sẽ suy từ lượt bấm.
   NSInteger gameStartLine = [states[start][0] integerValue];
-  NSInteger scanStart = lastV0Line >= 0 ? lastV0Line : gameStartLine;
+  NSInteger scanStart = gameStartLine;
   // CHỈ quét trong ván hiện tại: dừng ở state v=1 của ván KẾ (nếu có). Không
   // giới hạn thì "sent move" của ván SAU (CSV tích lũy nhiều ván) lọt vào làm
   // sai màu ván đang chơi.
