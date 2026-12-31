@@ -132,8 +132,9 @@ static void readAndDecide(int attempt) {
     [g_cfg save];
   }
 
+  BOOL unknownLocal = (local < 0 && !g_cfg.manualColor);
   int myTurn = (local >= 0 && !g_cfg.manualColor) ? local : g_cfg.myColor;
-  if (turn != myTurn) {
+  if (!unknownLocal && turn != myTurn) {
     if (attempt < kMaxAttempts) {
       [BoardReader log:@"[reload] tap: chua toi luot (dang luot %@), thu %d/%d — doc lai...",
           turn ? @"Xanh" : @"Đỏ", attempt + 1, kMaxAttempts];
@@ -180,7 +181,7 @@ static void readAndDecide(int attempt) {
   NSArray *parts = [best componentsSeparatedByString:@"|"];
   if (parts.count >= 6 && [parts[3] isEqualToString:@"1"]) {
     int engineTurn = [parts[4] intValue];
-    if (engineTurn == myTurn) {
+    if (unknownLocal || engineTurn == myTurn) {
       NSString *move = parts[0];
       CGPoint tap = CGPointZero, wf = CGPointZero, wt = CGPointZero;
       BOOL isWall = NO;
@@ -193,8 +194,8 @@ static void readAndDecide(int attempt) {
           dispatch_async(dispatch_get_main_queue(), ^{
             [HintOverlay showHintMove:move to:pt isWall:isWall];
           });
-          [BoardReader log:@"[hint] %@ (luot %@, sync=%@, csv=%d)", move,
-              engineTurn ? @"Xanh" : @"Đỏ", sync, csvCount];
+          [BoardReader log:@"[hint] %@ (luot %@, sync=%@, csv=%d, local=%d)", move,
+              engineTurn ? @"Xanh" : @"Đỏ", sync, csvCount, local];
         }
       }
     } else {
@@ -211,6 +212,7 @@ static void BlocadeBotEntry(void) {
   g_cfg = [BlocadeConfig loadOrCreate];
   g_botQ = dispatch_queue_create("blocade.bot", DISPATCH_QUEUE_SERIAL);
   [BlocadeEngineBridge setThreads:g_cfg.threads];
+  [BlocadeEngineBridge setupState];
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
     [BlocadeControl setReloadHandler:^{
       // bấm nút = suy nghĩ + gợi ý NGAY (thủ công, không tự chạy)

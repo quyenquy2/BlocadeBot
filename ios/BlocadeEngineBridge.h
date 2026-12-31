@@ -17,4 +17,6 @@
 + (void)resetState;
 // số luồng search song song (Lazy SMP)
 + (void)setThreads:(int)n;
+// đặt đường lưu state + khôi phục sau app restart
++ (void)setupState;
 @end

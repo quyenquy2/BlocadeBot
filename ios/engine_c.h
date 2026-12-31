@@ -52,10 +52,13 @@ void bc_profile_dump(void);
 
 // --- trạng thái tăng dần (thay cho __bcSync/__bcBest của JS) ---
 void   bc_sync_reset(void);
-// csv: "e2,e8,e6h,..." ; trả về chuỗi tĩnh: OK / RESET / ERR|<move> / ILLEGAL|<move>|fen
+// csv: "e2,e8,e6h,..." ; trả về chuỗi tĩnh: OK / RESET / TRUNC / ERR|<move> / ILLEGAL|<move>|fen
 const char *bc_sync(const char *csv);
 // Trả về chuỗi tĩnh: "move|score|depth|ok|turn|fen|fromCell"
 const char *bc_best(int timeMs, int maxDepth);
+// lưu/khôi phục state qua app restart (log có thể mất phần đầu)
+void   bc_sync_set_path(const char *path);
+int    bc_sync_load(void);   // 1 nếu khôi phục được
 
 #ifdef __cplusplus
 }

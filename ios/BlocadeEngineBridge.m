@@ -66,4 +66,13 @@
   bc_set_threads(n);
 }
 
++ (void)setupState {
+  NSArray *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
+  NSString *dir = [paths.firstObject stringByAppendingPathComponent:@"BlocadeBot"];
+  [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+  NSString *path = [dir stringByAppendingPathComponent:@"state.dat"];
+  bc_sync_set_path(path.UTF8String);
+  bc_sync_load();   // khôi phục state nếu log bị mất phần đầu (app restart)
+}
+
 @end

@@ -1142,6 +1142,67 @@ static BlocadePos g_sync_pos;
 static int g_sync_has = 0;
 static char g_sync_ret[128];
 static char g_best_ret[256];
+static char g_state_path[1024] = "";
+
+void bc_sync_set_path(const char *p) {
+  if (p) { strncpy(g_state_path, p, sizeof(g_state_path) - 1); g_state_path[sizeof(g_state_path) - 1] = 0; }
+}
+
+static void bc_sync_save(void) {
+  if (!g_state_path[0] || !g_sync_has) return;
+  char fen[128];
+  bc_pos_to_fen(&g_sync_pos, fen);
+  FILE *f = fopen(g_state_path, "w");
+  if (!f) return;
+  fprintf(f, "%s\n%s\n", fen, g_sync_csv);
+  fclose(f);
+}
+
+int bc_sync_load(void) {
+  if (!g_state_path[0]) return 0;
+  FILE *f = fopen(g_state_path, "r");
+  if (!f) return 0;
+  char fen[160], csv[8192];
+  int ok = 0;
+  if (fgets(fen, sizeof(fen), f) && fgets(csv, sizeof(csv), f)) {
+    fen[strcspn(fen, "\n")] = 0;
+    csv[strcspn(csv, "\n")] = 0;
+    BlocadePos p;
+    if (bc_fen_to_pos(fen, &p)) {
+      // validate: replay csv -> fen phải khớp
+      char *moves[512];
+      int n = 0;
+      char b[8192];
+      strncpy(b, csv, sizeof(b) - 1);
+      b[sizeof(b) - 1] = 0;
+      char *t = strtok(b, ",");
+      while (t && n < 511) { moves[n++] = t; t = strtok(NULL, ","); }
+      BlocadePos tmp;
+      bc_new_game(&tmp);
+      int valid = 1;
+      for (int i = 0; i < n; i++) {
+        int mv = bc_parse_move(moves[i]);
+        int lms[512];
+        int nl = bc_legal_moves(&tmp, lms);
+        int found = 0;
+        if (mv >= 0) for (int j = 0; j < nl; j++) if (lms[j] == mv) { found = 1; break; }
+        if (!found) { valid = 0; break; }
+        bc_make_move(&tmp, mv);
+      }
+      char fen2[128];
+      bc_pos_to_fen(&tmp, fen2);
+      if (valid && strcmp(fen, fen2) == 0) {
+        g_sync_pos = p;
+        g_sync_has = 1;
+        strncpy(g_sync_csv, csv, sizeof(g_sync_csv) - 1);
+        g_sync_csv[sizeof(g_sync_csv) - 1] = 0;
+        ok = 1;
+      }
+    }
+  }
+  fclose(f);
+  return ok;
+}
 
 static const char *applyAllC(BlocadePos *pos, const char **moves, int n) {
   for (int i = 0; i < n; i++) {
@@ -1165,6 +1226,7 @@ static const char *applyAllC(BlocadePos *pos, const char **moves, int n) {
 void bc_sync_reset(void) {
   g_sync_has = 0;
   g_sync_csv[0] = 0;
+  if (g_state_path[0]) remove(g_state_path);   // nút 🆕 = reset hẳn, bỏ state cũ
 }
 
 const char *bc_sync(const char *csv) {
@@ -1213,6 +1275,7 @@ const char *bc_sync(const char *csv) {
         }
         strncpy(g_sync_csv, rest, sizeof(g_sync_csv) - 1);
         g_sync_csv[sizeof(g_sync_csv) - 1] = 0;
+        bc_sync_save();
         return "RESET";
       }
     }
@@ -1226,6 +1289,16 @@ const char *bc_sync(const char *csv) {
     b[sizeof(b) - 1] = 0;
     char *bt = strtok(b, ",");
     while (bt && baseLen < 511) { baseM[baseLen++] = bt; bt = strtok(NULL, ","); }
+  }
+
+  // LOG MẤT PHẦN ĐẦU (app restart/resync, state server v=N): newM là ĐUÔI của
+  // base đã lưu -> state hiện tại vẫn đúng (ahead) -> giữ nguyên, chỉ báo TRUNC
+  if (newLen > 0 && newLen < baseLen) {
+    int off = baseLen - newLen;
+    int sm = 1;
+    for (int i = 0; i < newLen; i++)
+      if (strcmp(newM[i], baseM[off + i]) != 0) { sm = 0; break; }
+    if (sm) return "TRUNC";
   }
 
   int common = 0;
@@ -1243,6 +1316,7 @@ const char *bc_sync(const char *csv) {
     }
     strncpy(g_sync_csv, csv, sizeof(g_sync_csv) - 1);
     g_sync_csv[sizeof(g_sync_csv) - 1] = 0;
+    bc_sync_save();
     return "OK";
   }
 
@@ -1255,6 +1329,7 @@ const char *bc_sync(const char *csv) {
   g_sync_has = 1;
   strncpy(g_sync_csv, csv, sizeof(g_sync_csv) - 1);
   g_sync_csv[sizeof(g_sync_csv) - 1] = 0;
+  bc_sync_save();
   return "RESET";
 }
 
