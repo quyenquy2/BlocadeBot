@@ -67,16 +67,18 @@ int main(int argc, char **argv) {
       int moves[512], scores[512];
       int nm = bc_root_scores(&pos, timeMs, 18, moves, scores);
       if (nm <= 0) break;                       // có nước thắng ngay / hết nước
-      int k = nm < 5 ? nm : 5;                  // ghi top-5 nước tốt nhất
+      int k = nm < 8 ? nm : 8;                  // ghi top-8 nước tốt nhất
       for (int i = 0; i < k; i++) rec_add(fen, moves[i], scores[i]);
       totalPos++;
-      // chọn nước chơi theo xác suất theo hạng (để ván phân nhánh)
+      // CHÍNH SÁCH CHƠI RỘNG (để book phủ được nhiều nhánh người chơi hay đi):
+      // 35% nước best, 25% hạng 2-3, 40% nước NGẪU NHIÊN trong mọi nước hợp lệ —
+      // vẫn GHI nước mạnh nhất mỗi thế cờ (rec_add ở trên), chỉ CHƠI đa dạng cho
+      // quét được nhiều vị trí hơn.
       int r = (int)(rnd() % 100);
       int pick;
-      if (r < 55) pick = 0;
-      else if (r < 80) pick = nm > 1 ? 1 : 0;
-      else if (r < 92) pick = nm > 2 ? 2 : 0;
-      else             pick = nm > 3 ? 3 : 0;
+      if (r < 35) pick = 0;
+      else if (r < 60) pick = (int)(rnd() % (uint32_t)(nm > 3 ? 3 : nm));
+      else             pick = (int)(rnd() % (uint32_t)nm);
       bc_make_move(&pos, moves[pick]);
       plies++;
     }

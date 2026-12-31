@@ -240,7 +240,7 @@ static void readAndDecide(int attempt) {
   }
 }
 
-#define BLOCADE_BOT_VERSION "v4book"
+#define BLOCADE_BOT_VERSION "v5book"
 __attribute__((constructor))
 static void BlocadeBotEntry(void) {
   g_cfg = [BlocadeConfig loadOrCreate];

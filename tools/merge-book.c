@@ -48,7 +48,7 @@ int main(int argc, char **argv) {
       if (!bar1) continue;
       char *bar2 = strchr(bar1 + 1, '\t');
       if (!bar2) continue;
-      *bar2 = 0;
+      *bar1 = 0;   // cắt tại tab THỨ 1: fen = p (bar2 vẫn còn để lấy score)
       rec_add(p, atoi(bar1 + 1), atoi(bar2 + 1));
     }
     fclose(f);
