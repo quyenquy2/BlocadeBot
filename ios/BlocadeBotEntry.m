@@ -104,7 +104,8 @@ static const int kMaxAttempts = 3;    // đọc lại tối đa 3 lần (~1.8s) 
 static void readAndDecide(int attempt) {
   NSString *csv = nil;
   int turn = -1, local = -1;
-  [GameLogReader readMovesCSV:&csv turnOut:&turn localOut:&local];
+  double remain = -1;
+  [GameLogReader readMovesCSV:&csv turnOut:&turn localOut:&local remainingOut:&remain];
   updateLocalColor(local);
 
   if (!csv || csv.length == 0 || turn < 0) {
@@ -150,12 +151,19 @@ static void readAndDecide(int attempt) {
   }
 
   int csvCount = (int)[csv componentsSeparatedByString:@","].count;
-  [BoardReader log:@"[reload] tap: csv=%d luot=%@ local=%@", csvCount, turn ? @"Xanh" : @"Đỏ",
-      local < 0 ? @"?" : (local ? @"Xanh" : @"Đỏ")];
+  [BoardReader log:@"[reload] tap: csv=%d luot=%@ local=%@ timeLeft=%.0fs", csvCount, turn ? @"Xanh" : @"Đỏ",
+      local < 0 ? @"?" : (local ? @"Xanh" : @"Đỏ"), remain];
 
-  // Bot LUÔN ở mức mạnh nhất (15s/nước — dùng trọn ngân sách):
-  const NSInteger kTimeMs = 15000; // ngân sách mỗi nước
+  // Ngân sách nghĩ tự điều chỉnh theo ĐỒNG HỒ: còn nhiều giờ -> tối đa 15s;
+  // hết giờ dần -> co lại (tối đa 15% số giờ còn lại, chặn 1.5s..15s) để
+  // không bao giờ cháy giờ giữa ván 5 phút.
   const int kDepth = 20;           // độ sâu tối đa
+  NSInteger kTimeMs = 15000;
+  if (remain > 0) {
+    kTimeMs = (NSInteger)(remain * 150.0);   // 15% số giây * 1000ms
+    if (kTimeMs > 15000) kTimeMs = 15000;
+    if (kTimeMs < 1500)  kTimeMs = 1500;
+  }
   NSString *best = [BlocadeEngineBridge bestMoveWithTimeMs:kTimeMs depth:kDepth];
   dispatch_async(dispatch_get_main_queue(), ^{ [BlocadeControl setThinking:NO]; });
   g_busy = NO;

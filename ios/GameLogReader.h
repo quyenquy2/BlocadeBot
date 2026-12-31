@@ -14,7 +14,10 @@
 // csvOut: nước đi chuẩn engine, vd "e2,e8,e6h,f5v"
 // turnOut: 0 = Đỏ tới lượt, 1 = Xanh dương tới lượt, -1 = chưa rõ
 // localOut: màu người chơi cục bộ (0 = Đỏ, 1 = Xanh dương), -1 = chưa rõ
+// remainingOut: giây CÒN LẠI của người chơi cục bộ (từ "[sync] time A B",
+//               A = đồng hồ Đỏ, B = đồng hồ Xanh), -1 = chưa rõ
 + (void)readMovesCSV:(NSString *_Nullable *_Nonnull)csvOut
              turnOut:(int *_Nonnull)turnOut
-           localOut:(int *_Nonnull)localOut;
+           localOut:(int *_NonNull)localOut
+        remainingOut:(double *_Nonnull)remainingOut;
 @end

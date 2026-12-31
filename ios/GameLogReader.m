@@ -10,10 +10,11 @@ static NSString *documentsPath(void) {
   return NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
 }
 
-+ (void)readMovesCSV:(NSString **)csvOut turnOut:(int *)turnOut localOut:(int *)localOut {
++ (void)readMovesCSV:(NSString **)csvOut turnOut:(int *)turnOut localOut:(int *)localOut remainingOut:(double *)remainingOut {
   *csvOut = nil;
   *turnOut = -1;
   *localOut = -1;
+  *remainingOut = -1;
 
   NSString *path = [documentsPath() stringByAppendingPathComponent:@"barricade-debug-current.log"];
   NSString *text = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
@@ -95,6 +96,24 @@ static NSString *documentsPath(void) {
     [moves addObject:out];
   }
   *csvOut = [moves componentsJoinedByString:@","];
+
+  // đồng hồ còn lại của NGƯỜI CHƠI CỤC BỘ: dòng "[sync] time A B" cuối cùng
+  // (A = Đỏ, B = Xanh). Dùng để chia ngân sách suy nghĩ cho khỏi hết giờ.
+  if (*localOut >= 0) {
+    for (NSInteger li = lines.count - 1; li >= 0; li--) {
+      NSString *l = lines[li];
+      NSRange rT = [l rangeOfString:@"[sync] time "];
+      if (rT.location == NSNotFound) continue;
+      NSArray *parts = [[l substringFromIndex:rT.location + rT.length] componentsSeparatedByString:@" "];
+      if (parts.count >= 2) {
+        double red = [parts[0] doubleValue], blue = [parts[1] doubleValue];
+        if (red > 0 && blue > 0) {
+          *remainingOut = (*localOut == 0) ? red : blue;
+          break;
+        }
+      }
+    }
+  }
 }
 
 @end

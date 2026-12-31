@@ -1949,6 +1949,8 @@ class Searcher {
     const t0 = performance.now();
     const maxDepth = o.maxDepth;
     let pvMoves = [bestMove];
+    // theo dõi độ ổn định để dừng sớm ở thế cờ yên tĩnh (nhanh mà vẫn mạnh)
+    let prevMove = -1, prevScore = -INF, stableIters = 0;
 
     for (let depth = 1; depth <= maxDepth; depth++) {
       let alpha = -INF;
@@ -2007,6 +2009,16 @@ class Searcher {
       completedDepth = depth;
       bestMove = rootMoves[iterBest];
       bestScore = iterScore;
+      // dừng sớm khi thế cờ đã ổn định: cùng nước + điểm gần như không đổi
+      // qua 2 vòng ở độ sâu khá — không có đòn chiến thuật gần (ngoài vùng mate)
+      if (depth >= 10 && bestScore < MATE - 200 && bestScore > -MATE + 200) {
+        if (bestMove === prevMove && Math.abs(bestScore - prevScore) <= 10) stableIters++;
+        else stableIters = 0;
+        if (stableIters >= 2) break;
+      } else {
+        stableIters = 0;
+      }
+      prevMove = bestMove; prevScore = bestScore;
       if (o.verbose) {
         const dt = performance.now() - t0;
         console.log(`  depth ${depth}: best ${moveToText(bestMove)} score ${bestScore} nodes ${this.nodes} time ${dt.toFixed(0)}ms`);
