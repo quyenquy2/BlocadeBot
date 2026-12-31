@@ -6,18 +6,14 @@
 
 @implementation GameLogReader
 
-static NSInteger g_markLine = -1;   // mốc "ván mới" do người dùng bấm nút
-
 static NSString *documentsPath(void) {
   return NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
 }
 
+// Nút "ván mới": KHÔNG cắt log nữa (cắt giữa ván làm hỏng CSV). Ranh giới ván
+// giờ do engine tự nhận (bc_sync: nước bất hợp lệ / có người thắng = đầu ván mới).
+// Phương thức giữ lại để tương thích với nút (chỉ là dấu "đã bấm").
 + (void)markNewGame {
-  NSString *path = [documentsPath() stringByAppendingPathComponent:@"barricade-debug-current.log"];
-  NSString *text = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
-  if (!text) { g_markLine = -1; return; }
-  NSArray *lines = [text componentsSeparatedByString:@"\n"];
-  g_markLine = (NSInteger)lines.count;   // các state mới sẽ ở dòng >= đây
 }
 
 + (void)readMovesCSV:(NSString **)csvOut turnOut:(int *)turnOut localOut:(int *)localOut remainingOut:(double *)remainingOut {
@@ -64,16 +60,6 @@ static NSString *documentsPath(void) {
   int start = 0;
   for (NSInteger i = states.count - 1; i >= 0; i--) {
     if ([states[i][1] intValue] == 1) { start = (int)i; break; }
-  }
-  // MỐC TAY "ván mới" (bấm nút): ưu tiên hơn v=1 — app rematch không ghi v=1
-  // giữa 2 ván cùng phòng nên phải bám mốc do người dùng chủ động đánh dấu.
-  if (g_markLine >= 0) {
-    NSInteger ms = -1;
-    for (NSInteger i = 0; i < states.count; i++) {
-      if ([states[i][0] integerValue] >= g_markLine) { ms = i; break; }
-    }
-    if (ms >= 0) start = (int)ms;
-    else g_markLine = -1;   // log đã bị reset (file mới) — bỏ mốc, dùng v=1
   }
 
   // lượt: cp của state cuối cùng

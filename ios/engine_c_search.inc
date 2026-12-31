@@ -1180,6 +1180,44 @@ const char *bc_sync(const char *csv) {
   if (newLen == 1 && newM[0][0] == '\0') newLen = 0;
   if (newLen == 0) { g_sync_has = 0; g_sync_csv[0] = 0; return "OK"; }
 
+  // ---- TỰ NHẬN RANH GIỚI VÁN: replay từ đầu; nước bất hợp lệ / có người
+  // thắng trước khi hết CSV => đây là đầu VÁN MỚI (app rematch không ghi mốc
+  // v=1/v=0 giữa 2 ván cùng phòng). Dựng lại từ mốc đó.
+  {
+    BlocadePos scan;
+    bc_new_game(&scan);
+    int boundary = -1;
+    for (int i = 0; i < newLen; i++) {
+      int mv = bc_parse_move(newM[i]);
+      int lms[512];
+      int nl = bc_legal_moves(&scan, lms);
+      int ok = 0;
+      if (mv >= 0) for (int j = 0; j < nl; j++) if (lms[j] == mv) { ok = 1; break; }
+      if (!ok) { boundary = i; break; }
+      bc_make_move(&scan, mv);
+      // có người thắng và còn nước phía sau => ranh giới ở nước kế
+      if (((scan.p0 / 9) == 0 || (scan.p1 / 9) == 8) && i + 1 < newLen) { boundary = i + 1; break; }
+    }
+    if (boundary > 0) {
+      BlocadePos tmp;
+      bc_new_game(&tmp);
+      const char *r = applyAllC(&tmp, newM + boundary, newLen - boundary);
+      if (r[0] == 'O') {
+        g_sync_pos = tmp;
+        g_sync_has = 1;
+        char rest[8192];
+        rest[0] = 0;
+        for (int i = boundary; i < newLen; i++) {
+          if (i > boundary) strncat(rest, ",", sizeof(rest) - strlen(rest) - 1);
+          strncat(rest, newM[i], sizeof(rest) - strlen(rest) - 1);
+        }
+        strncpy(g_sync_csv, rest, sizeof(g_sync_csv) - 1);
+        g_sync_csv[sizeof(g_sync_csv) - 1] = 0;
+        return "RESET";
+      }
+    }
+  }
+
   int baseLen = 0;
   const char *baseM[512];
   if (g_sync_has && g_sync_csv[0]) {

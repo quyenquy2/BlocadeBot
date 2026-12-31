@@ -20,8 +20,7 @@
              turnOut:(int *_Nonnull)turnOut
            localOut:(int *_Nonnull)localOut
         remainingOut:(double *_Nonnull)remainingOut;
-// Bấm nút "ván mới": đánh dấu mốc log hiện tại -> các lần đọc sau chỉ lấy
-// state TỪ MỐC ĐÓ trở đi (tránh trộn 2 ván rematch — app không ghi mốc v=1/v=0
-// giữa 2 ván cùng phòng).
+// Bấm nút "ván mới": ranh giới ván do ENGINE tự nhận (bc_sync: nước bất hợp
+// lệ / có người thắng = đầu ván mới) — nút chỉ giữ vai trò reset engine.
 + (void)markNewGame;
 @end
