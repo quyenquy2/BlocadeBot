@@ -36,7 +36,7 @@
 #define MATE_BOUND 90000
 #define INF 1000000000
 #define MAX_PLY 72
-#define MAX_MOVES 128
+#define MAX_MOVES 160   // số nước gốc tối đa: quân ≤12 + tường hợp lệ ≤~140 (vị trí c1/e8 đo được 129)
 #define POOL_SIZE (MAX_PLY * MAX_MOVES)
 #define TT_BITS 20
 

@@ -1,166 +1,121 @@
 // ============================================================================
-//  test_book.c — Test book khai cuộc:
-//    A. Mọi thế cờ dọc theo mọi dòng đều CÓ trong book, và nước book là HỢP LỆ.
-//    B. Đường sync thật (như bot): sync k nước đầu -> bc_sync_book_move()
-//       == nước thứ k+1 (k=0: vị trí bắt đầu -> nước đầu tiên của dòng).
-//    C. Thế cờ KHÔNG có trong book -> 0.
+//  test_book.c — Test book khai cuộc (bản tự đấu, ~15k vị trí):
+//    1. Nạp được, số vị trí > 10000.
+//    2. QUÉT TOÀN BỘ: mỗi entry (fen|move) -> move HỢP LỆ tại fen đó.
+//    3. Anchor: vài thế cờ quen thuộc -> book trả nước khác 0 + hợp lệ.
+//    4. Thế cờ lạ -> nếu có nước thì phải hợp lệ.
 // ============================================================================
 #include <stdio.h>
 #include <string.h>
 #include "engine_c.h"
-
-static const char *const LINES[] = {
-  "e2,e8,e3,e7,e4,e6,e5,e4",
-  "e2,e8,e3h,e8h,d2,e7,d3,e6,d4,e5",
-  "e2,e8,c3h,g8h,e3,e7,e4,e6",
-  "e2,e8,f3h,d8h,e3,e7,e4,e6",
-  "e2,e8,g3h,c8h,e3,e7,e4,e6",
-  "e2,d9,e3,d8,e4,d7,e5,d7h",
-  "d1,e8,d2,e7,d3h,d8h,c2,e6,c3,e5",
-  "e2,e8,e3,e8h,e4,e7,e5,e6",
-  "e3h,e8h,e2,d9,d2,d8,d3,d7,d4,d6",
-  "e2,e8,f3h,f8h,e3,e7,e4,e6",
-  "e2,f9,e3,f8,e4,f7,e5,f7h",
-  "e2,e8,d3h,d8h,e3,e7,f3,e6,f4,e5",
-};
 
 static int in_list(const int *lms, int n, int mv) {
   for (int i = 0; i < n; i++) if (lms[i] == mv) return 1;
   return 0;
 }
 
+// --- đọc book data thô từ engine_book_data.c (bỏ wrapper C) ---
+extern const char bc_book_data[];
+
 int main(void) {
   int n = bc_book_load();
   printf("book loaded: %d positions\n", n);
-  if (n == 0) return 1;
+  if (n < 10000) return 1;
 
-  int nLines = (int)(sizeof(LINES) / sizeof(LINES[0]));
   int fails = 0, checks = 0;
 
-  // --- A. mọi vị trí trên mọi dòng đều có trong book + nước book hợp lệ ---
-  for (int li = 0; li < nLines; li++) {
-    BlocadePos pos;
-    bc_new_game(&pos);
-    char buf[512];
-    snprintf(buf, sizeof(buf), "%s", LINES[li]);
-    char *tok = strtok(buf, ",");
-    while (tok) {
-      int bm = bc_book_move(&pos);
-      if (bm <= 0) {
-        char fen[128];
-        bc_pos_to_fen(&pos, fen);
-        printf("FAIL L%d: thế cờ KHÔNG có trong book (trước '%s') fen=%s\n", li + 1, tok, fen);
-        fails++;
-      } else {
-        int lms[512];
-        int nl = bc_legal_moves(&pos, lms);
-        if (!in_list(lms, nl, bm)) {
-          char b[8];
-          bc_move_to_text(bm, b);
-          printf("FAIL L%d: nước book '%s' BẤT HỢP LỆ (trước '%s')\n", li + 1, b, tok);
-          fails++;
-        }
-      }
-      checks++;
-      bc_make_move(&pos, bc_parse_move(tok));
-      tok = strtok(NULL, ",");
-    }
-  }
-
-  // --- B. đường sync thật (như bot): sync k nước đầu -> book CÓ nước + HỢP LỆ ---
-  // (Thế cờ trùng giữa các dòng chỉ giữ nước của dòng ĐẦU TIÊN — dedup, nên
-  // không so từng dòng; phần anchor cụ thể ở cuối.)
-  for (int li = 0; li < nLines; li++) {
-    char tokens[16][8];
-    int nt = 0;
-    char buf[512];
-    snprintf(buf, sizeof(buf), "%s", LINES[li]);
-    char *tok = strtok(buf, ",");
-    while (tok && nt < 16) { snprintf(tokens[nt++], 8, "%s", tok); tok = strtok(NULL, ","); }
-    for (int k = 0; k < nt; k++) {
-      char csv[512];
-      csv[0] = 0;
-      for (int i = 0; i < k; i++) {
-        if (i) strcat(csv, ",");
-        strcat(csv, tokens[i]);
-      }
-      bc_sync_reset();
-      const char *r = bc_sync(csv);
-      if (r[0] == 'E' || r[0] == 'I') {
-        printf("FAIL L%d sync '%s' -> %s\n", li + 1, csv, r);
-        fails++;
-        break;
-      }
-      int got = bc_sync_book_move();
-      if (got <= 0) {
-        printf("FAIL L%d sync '%s': thế cờ KHÔNG có trong book\n", li + 1, csv);
-        fails++;
-      } else {
-        // dựng lại vị trí từ csv để kiểm tra tính hợp lệ của nước book
-        BlocadePos pp;
-        bc_new_game(&pp);
-        for (int i = 0; i < k; i++) bc_make_move(&pp, bc_parse_move(tokens[i]));
-        int lms[512];
-        int nl = bc_legal_moves(&pp, lms);
-        if (!in_list(lms, nl, got)) {
-          char g[8];
-          bc_move_to_text(got, g);
-          printf("FAIL L%d sync '%s': nước book '%s' BẤT HỢP LỆ\n", li + 1, csv, g);
-          fails++;
-        }
-      }
-      checks++;
-    }
-  }
-
-  // Anchor cụ thể (nước của dòng ĐẦU TIÊN giữ lại cho thế cờ trùng):
+  // --- 2. quét toàn bộ entry: nước book phải hợp lệ tại FEN của nó ---
   {
-    struct { const char *csv; const char *exp; } anchors[] = {
-      { "", "e2" },                    // vị trí bắt đầu -> e2
-      { "e2", "e8" },                  // sau e2 -> e8
-      { "e2,e8", "e3" },               // sau e2,e8 -> e3 (dòng 1 thắng dedup)
-      { "e2,e8,e3h", "e8h" },          // sau e2,e8,e3h -> e8h (dòng 2)
-      { "e2,d9", "e3" },               // Xanh đi d9 -> e3 (dòng 6)
-      { "d1", "e8" },                  // Đỏ đi d1 -> e8 (dòng 7)
-      { "e3h,e8h,e2,d9", "d2" },       // dòng 9
-      { "e2,f9", "e3" },               // Xanh đi f9 -> e3 (dòng 11)
-    };
-    for (size_t ai = 0; ai < sizeof(anchors) / sizeof(anchors[0]); ai++) {
-      bc_sync_reset();
-      const char *r = bc_sync(anchors[ai].csv);
-      if (r[0] == 'E' || r[0] == 'I') {
-        printf("FAIL anchor '%s' -> %s\n", anchors[ai].csv, r);
-        fails++;
-        continue;
+    const char *p = bc_book_data;
+    int bad = 0, ok = 0;
+    while (*p) {
+      const char *eol = strchr(p, '\n');
+      if (!eol) eol = p + strlen(p);
+      const char *bar = strchr(p, '|');
+      if (bar && bar < eol) {
+        char mvText[8];
+        size_t mLen = (size_t)(bar - p);
+        if (mLen >= sizeof(mvText)) mLen = sizeof(mvText) - 1;
+        memcpy(mvText, p, mLen);
+        mvText[mLen] = 0;
+        char fen[96];
+        size_t fLen = (size_t)(eol - (bar + 1));
+        if (fLen >= sizeof(fen)) fLen = sizeof(fen) - 1;
+        memcpy(fen, bar + 1, fLen);
+        fen[fLen] = 0;
+        int mv = bc_parse_move(mvText);
+        BlocadePos pos;
+        if (mv < 0 || !bc_fen_to_pos(fen, &pos)) { bad++; }
+        else {
+          int lms[512];
+          int nl = bc_legal_moves(&pos, lms);
+          if (!in_list(lms, nl, mv)) {
+            if (bad < 8) printf("FAIL entry: %s|%s nước BẤT HỢP LỆ\n", mvText, fen);
+            bad++;
+          } else ok++;
+        }
       }
-      int exp = bc_parse_move(anchors[ai].exp);
+      p = *eol ? eol + 1 : eol;
+      checks++;
+    }
+    printf("legality sweep: %d hợp lệ, %d lỗi\n", ok, bad);
+    if (bad) fails++;
+  }
+
+  // --- 3. anchor: thế cờ quen thuộc -> có nước + hợp lệ (qua đúng đường sync) ---
+  {
+    const char *lines[] = { "", "e2", "e2,e8", "f1", "f1,e8", "d1", "e3h", "e2,e8,e3" };
+    int nLines = (int)(sizeof(lines) / sizeof(lines[0]));
+    for (int li = 0; li < nLines; li++) {
+      bc_sync_reset();
+      const char *r = bc_sync(lines[li]);
+      if (r[0] == 'E' || r[0] == 'I') { printf("FAIL sync '%s' -> %s\n", lines[li], r); fails++; continue; }
       int got = bc_sync_book_move();
-      if (got != exp) {
+      BlocadePos pp;
+      bc_new_game(&pp);
+      char buf[256];
+      snprintf(buf, sizeof(buf), "%s", lines[li]);
+      char *tok = strtok(buf, ",");
+      while (tok) { bc_make_move(&pp, bc_parse_move(tok)); tok = strtok(NULL, ","); }
+      int lms[512];
+      int nl = bc_legal_moves(&pp, lms);
+      if (got <= 0) {
+        printf("NOTE '%s': chưa có trong book (rơi về search)\n", lines[li]);
+      } else if (!in_list(lms, nl, got)) {
         char g[8];
         bc_move_to_text(got, g);
-        printf("FAIL anchor '%s': book=%s(%d) exp=%s(%d)\n", anchors[ai].csv, g, got, anchors[ai].exp, exp);
+        printf("FAIL '%s': nước book '%s' BẤT HỢP LỆ\n", lines[li], g);
         fails++;
       } else {
-        printf("OK anchor '%s' -> %s\n", anchors[ai].csv, anchors[ai].exp);
+        char g[8];
+        bc_move_to_text(got, g);
+        printf("OK '%s' -> %s\n", lines[li], g);
       }
       checks++;
     }
   }
 
-  // --- C. thế cờ lạ không có trong book -> 0 ---
+  // --- 4. thế cờ lạ (tường bất thường) -> nếu có nước phải hợp lệ ---
   {
-    BlocadePos pos;
-    bc_new_game(&pos);
-    bc_make_move(&pos, bc_parse_move("e2"));
-    bc_make_move(&pos, bc_parse_move("a9"));   // Xanh đi a9 — không nằm trong book
-    int got = bc_book_move(&pos);
-    if (got != 0) {
-      char g[8];
-      bc_move_to_text(got, g);
-      printf("FAIL unbooked: %s(%d)\n", g, got);
-      fails++;
-    } else {
-      printf("OK unbooked position -> 0\n");
+    const char *weird = "e2,e8,e3h,e8h,d2,e7,d3,e6,g2v,i4h";
+    bc_sync_reset();
+    const char *r = bc_sync(weird);
+    if (r[0] != 'E' && r[0] != 'I') {
+      int got = bc_sync_book_move();
+      if (got > 0) {
+        BlocadePos pp;
+        bc_new_game(&pp);
+        char buf[256];
+        snprintf(buf, sizeof(buf), "%s", weird);
+        char *tok = strtok(buf, ",");
+        while (tok) { bc_make_move(&pp, bc_parse_move(tok)); tok = strtok(NULL, ","); }
+        int lms[512];
+        int nl = bc_legal_moves(&pp, lms);
+        if (!in_list(lms, nl, got)) { printf("FAIL weird\n"); fails++; }
+        else printf("NOTE weird có trong book (hợp lệ)\n");
+      } else {
+        printf("OK weird không có trong book -> 0\n");
+      }
     }
     checks++;
   }

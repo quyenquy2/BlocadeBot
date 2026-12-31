@@ -278,36 +278,35 @@ static RaceTbl solveRaceC(uint32_t hLo, uint32_t hHi, uint32_t vLo, uint32_t vHi
   return tb;
 }
 
-static RaceTbl raceForC(uint32_t hLo, uint32_t hHi, uint32_t vLo, uint32_t vHi) {
-  pthread_mutex_lock(&raceMutex);
+// Bảng race cho cấu hình tường — PHẢI gọi TRONG KHI GIỮ raceMutex (caller tự lock).
+// Trả con trỏ ổn định tới entry trong cache: vì cả tra lẫn dùng đều trong lock,
+// thread khác không thể evict + free khi mình đang dùng (fix use-after-free).
+static RaceTbl *raceForCLocked(uint32_t hLo, uint32_t hHi, uint32_t vLo, uint32_t vHi) {
   for (int i = 0; i < raceCacheSize; i++)
-    if (raceCache[i].hLo == hLo && raceCache[i].hHi == hHi && raceCache[i].vLo == vLo && raceCache[i].vHi == vHi) {
-      RaceTbl tb = raceCache[i].tbl;
-      pthread_mutex_unlock(&raceMutex);
-      return tb;
-    }
+    if (raceCache[i].hLo == hLo && raceCache[i].hHi == hHi && raceCache[i].vLo == vLo && raceCache[i].vHi == vHi)
+      return &raceCache[i].tbl;
   RaceTbl tb = solveRaceC(hLo, hHi, vLo, vHi);
   if (raceCacheSize < 16) {
     raceCache[raceCacheSize].hLo = hLo; raceCache[raceCacheSize].hHi = hHi;
     raceCache[raceCacheSize].vLo = vLo; raceCache[raceCacheSize].vHi = vHi;
     raceCache[raceCacheSize].tbl = tb;
-    raceCacheSize++;
-  } else {
-    free(raceCache[0].tbl.res); free(raceCache[0].tbl.d2w);
-    memmove(&raceCache[0], &raceCache[1], sizeof(RaceCacheEnt) * 15);
-    raceCache[15].hLo = hLo; raceCache[15].hHi = hHi;
-    raceCache[15].vLo = vLo; raceCache[15].vHi = vHi;
-    raceCache[15].tbl = tb;
+    return &raceCache[raceCacheSize++].tbl;
   }
-  pthread_mutex_unlock(&raceMutex);
-  return tb;
+  free(raceCache[0].tbl.res); free(raceCache[0].tbl.d2w);
+  memmove(&raceCache[0], &raceCache[1], sizeof(RaceCacheEnt) * 15);
+  raceCache[15].hLo = hLo; raceCache[15].hHi = hHi;
+  raceCache[15].vLo = vLo; raceCache[15].vHi = vHi;
+  raceCache[15].tbl = tb;
+  return &raceCache[15].tbl;
 }
 
 static RaceResult raceResultC(const BlocadePos *p) {
-  RaceTbl tbl = raceForC(p->hLo, p->hHi, p->vLo, p->vHi);
+  pthread_mutex_lock(&raceMutex);
+  RaceTbl *tbl = raceForCLocked(p->hLo, p->hHi, p->vLo, p->vHi);
   int id = (p->p0 * 81 + p->p1) * 2 + p->turn;
-  int v = tbl.res[id];
-  RaceResult rr = { v, v == 0 ? 0 : tbl.d2w[id] };
+  int v = tbl->res[id];
+  RaceResult rr = { v, v == 0 ? 0 : tbl->d2w[id] };
+  pthread_mutex_unlock(&raceMutex);
   return rr;
 }
 
@@ -371,6 +370,7 @@ typedef struct {
   int32_t *move, *score;
   int8_t *depth;
   uint8_t *flag, *gen;
+  uint16_t *seq;   // seqlock: writer CAS lẻ khi đang ghi, reader kiểm tra chẵn + không đổi
   uint32_t mask;
 } SharedTT;
 
@@ -425,6 +425,7 @@ static SharedTT *sharedTtNew(uint32_t bits) {
   tt->depth = (int8_t *)calloc(n, 1);
   tt->flag = (uint8_t *)calloc(n, 1);
   tt->gen = (uint8_t *)calloc(n, 1);
+  tt->seq = (uint16_t *)calloc(n, 2);
   tt->mask = (uint32_t)((1u << bits) - 1);
   return tt;
 }
@@ -432,7 +433,7 @@ static SharedTT *sharedTtNew(uint32_t bits) {
 static void sharedTtFree(SharedTT *tt) {
   if (!tt) return;
   free(tt->keyLo); free(tt->keyHi); free(tt->move); free(tt->score);
-  free(tt->depth); free(tt->flag); free(tt->gen);
+  free(tt->depth); free(tt->flag); free(tt->gen); free(tt->seq);
   free(tt);
 }
 
@@ -770,21 +771,28 @@ static int negamax(Searcher *s, BlocadePos *pos, int depth, int alpha, int beta,
 
   uint32_t ttIdx = ((hLo ^ (uint32_t)((uint32_t)hHi * 0x85ebca6bu))) & s->tt->mask;
   int ttMove = 0;
-  int32_t tmv = __atomic_load_n(&s->tt->move[ttIdx], __ATOMIC_RELAXED);
-  int32_t tsc = __atomic_load_n(&s->tt->score[ttIdx], __ATOMIC_RELAXED);
-  int8_t tdp = __atomic_load_n(&s->tt->depth[ttIdx], __ATOMIC_RELAXED);
-  uint8_t tfl = __atomic_load_n(&s->tt->flag[ttIdx], __ATOMIC_RELAXED);
-  uint32_t kLo = __atomic_load_n(&s->tt->keyLo[ttIdx], __ATOMIC_ACQUIRE);
-  uint32_t kHi = __atomic_load_n(&s->tt->keyHi[ttIdx], __ATOMIC_ACQUIRE);
-  if (tfl != 0 && kLo == hLo && kHi == hHi) {
-    ttMove = tmv;
-    if (ply > 0 && tdp >= depth) {
-      int sc = tsc;
-      if (sc > MATE_BOUND) sc -= ply; else if (sc < -MATE_BOUND) sc += ply;
-      int f = tfl;
-      if (f == 1) return sc;
-      if (f == 2 && sc >= beta) return sc;
-      if (f == 3 && sc <= alpha) return sc;
+  // Seqlock: đọc seq (chẵn) -> đọc data -> đọc seq lại; nếu không đổi và chẵn thì
+  // data là snapshot ổn định (writer CAS seq thành LẺ khi đang ghi, thành chẵn sau
+  // khi ghi xong). Khóa hole "move của thế cờ khác + key cũ" (bug dùng nước sai).
+  uint16_t ttSeq1 = __atomic_load_n(&s->tt->seq[ttIdx], __ATOMIC_ACQUIRE);
+  if ((ttSeq1 & 1) == 0) {
+    int32_t tmv = __atomic_load_n(&s->tt->move[ttIdx], __ATOMIC_RELAXED);
+    int32_t tsc = __atomic_load_n(&s->tt->score[ttIdx], __ATOMIC_RELAXED);
+    int8_t tdp = __atomic_load_n(&s->tt->depth[ttIdx], __ATOMIC_RELAXED);
+    uint8_t tfl = __atomic_load_n(&s->tt->flag[ttIdx], __ATOMIC_RELAXED);
+    uint32_t kLo = __atomic_load_n(&s->tt->keyLo[ttIdx], __ATOMIC_RELAXED);
+    uint32_t kHi = __atomic_load_n(&s->tt->keyHi[ttIdx], __ATOMIC_RELAXED);
+    uint16_t ttSeq2 = __atomic_load_n(&s->tt->seq[ttIdx], __ATOMIC_ACQUIRE);
+    if (ttSeq1 == ttSeq2 && tfl != 0 && kLo == hLo && kHi == hHi) {
+      ttMove = tmv;
+      if (ply > 0 && tdp >= depth) {
+        int sc = tsc;
+        if (sc > MATE_BOUND) sc -= ply; else if (sc < -MATE_BOUND) sc += ply;
+        int f = tfl;
+        if (f == 1) return sc;
+        if (f == 2 && sc >= beta) return sc;
+        if (f == 3 && sc <= alpha) return sc;
+      }
     }
   }
 
@@ -814,6 +822,7 @@ static int negamax(Searcher *s, BlocadePos *pos, int depth, int alpha, int beta,
   else if (depth >= 3) kb = s->tierBMid;
   else kb = s->tierBShallow;
   cnt = genWalls(s, pos, side, dm, dO, off, cnt, kb, depth, ply);
+  if (cnt > MAX_MOVES) cnt = MAX_MOVES;   // an toàn: pool mỗi ply không vượt budget
   sortPool(s, off, cnt);
 
   if (ttMove != 0) {
@@ -915,13 +924,22 @@ static int negamax(Searcher *s, BlocadePos *pos, int depth, int alpha, int beta,
     uint8_t oldGen = __atomic_load_n(&s->tt->gen[ttIdx], __ATOMIC_RELAXED);
     int8_t oldDp = __atomic_load_n(&s->tt->depth[ttIdx], __ATOMIC_RELAXED);
     if (oldFl == 0 || oldGen != s->gen || depth >= oldDp) {
-      __atomic_store_n(&s->tt->move[ttIdx], bestMove, __ATOMIC_RELAXED);
-      __atomic_store_n(&s->tt->score[ttIdx], st, __ATOMIC_RELAXED);
-      __atomic_store_n(&s->tt->depth[ttIdx], (int8_t)depth, __ATOMIC_RELAXED);
-      __atomic_store_n(&s->tt->flag[ttIdx], (uint8_t)flag, __ATOMIC_RELAXED);
-      __atomic_store_n(&s->tt->gen[ttIdx], s->gen, __ATOMIC_RELAXED);
-      __atomic_store_n(&s->tt->keyLo[ttIdx], hLo, __ATOMIC_RELEASE);
-      __atomic_store_n(&s->tt->keyHi[ttIdx], hHi, __ATOMIC_RELEASE);
+      // Seqlock ghi: CAS seq chẵn -> lẻ (chỉ 1 writer mỗi slot); ghi data + key;
+      // rồi +1 (chẵn, release) — reader thấy chẵn là data ổn định.
+      uint16_t cur = __atomic_load_n(&s->tt->seq[ttIdx], __ATOMIC_RELAXED);
+      if ((cur & 1) == 0 &&
+          __atomic_compare_exchange_n(&s->tt->seq[ttIdx], &cur, (uint16_t)(cur + 1),
+                                      1, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) {
+        __atomic_store_n(&s->tt->move[ttIdx], bestMove, __ATOMIC_RELAXED);
+        __atomic_store_n(&s->tt->score[ttIdx], st, __ATOMIC_RELAXED);
+        __atomic_store_n(&s->tt->depth[ttIdx], (int8_t)depth, __ATOMIC_RELAXED);
+        __atomic_store_n(&s->tt->flag[ttIdx], (uint8_t)flag, __ATOMIC_RELAXED);
+        __atomic_store_n(&s->tt->gen[ttIdx], s->gen, __ATOMIC_RELAXED);
+        __atomic_store_n(&s->tt->keyLo[ttIdx], hLo, __ATOMIC_RELAXED);
+        __atomic_store_n(&s->tt->keyHi[ttIdx], hHi, __ATOMIC_RELAXED);
+        uint16_t cur2 = __atomic_load_n(&s->tt->seq[ttIdx], __ATOMIC_RELAXED);
+        __atomic_store_n(&s->tt->seq[ttIdx], (uint16_t)(cur2 + 1), __ATOMIC_RELEASE);
+      }
     }
   }
   return best;
@@ -978,6 +996,7 @@ static SearchResult searchRoot(Searcher *s, const BlocadePos *inputPos, int time
   sortPool(s, 0, cnt);
 
   int nRoot = cnt;
+  if (nRoot > MAX_MOVES) nRoot = MAX_MOVES;   // an toàn: không bao giờ tràn rootMoves/order
   for (int i = 0; i < nRoot; i++) {
     s->rootMoves[i] = s->poolMoves[i]; s->rootOwn[i] = s->poolOwn[i]; s->rootOpp[i] = s->poolOpp[i];
     s->rootKind[i] = s->poolKind[i]; s->rootStatic[i] = s->poolScores[i]; s->rootScore[i] = -INF;
@@ -1132,6 +1151,48 @@ int bc_find_best_move(const BlocadePos *p, int timeMs, int maxDepth, int *scoreO
   if (scoreOut) *scoreOut = best.score;
   if (depthOut) *depthOut = best.depth;
   return best.move;
+}
+
+// Điểm của TỪNG nước gốc sau 1 lần search (mạnh nhất) — dùng cho sinh book tự đấu.
+// Chạy đa luồng như bc_find_best_move; lấy root scores của luồng tìm sâu nhất.
+// moves/scores phải đủ MAX_MOVES; trả số nước (đã sắp giảm dần theo score).
+int bc_root_scores(const BlocadePos *p, int timeMs, int maxDepth, int *moves, int *scores) {
+  initTables();
+  initPop16();
+  int n = g_threads;
+  SharedTT *tt = sharedTtNew(TT_BITS);
+  Searcher *ss = (Searcher *)calloc(n, sizeof(Searcher));
+  pthread_t *th = (pthread_t *)calloc(n, sizeof(pthread_t));
+  WorkerArg *args = (WorkerArg *)calloc(n, sizeof(WorkerArg));
+  for (int i = 0; i < n; i++) searcherInit(&ss[i], tt, (uint32_t)(i + 1) * 0x9e3779b9u);
+  for (int i = 0; i < n; i++) {
+    args[i].pos = p; args[i].timeMs = timeMs; args[i].maxDepth = maxDepth; args[i].s = &ss[i];
+    pthread_create(&th[i], NULL, searchWorker, &args[i]);
+  }
+  SearchResult best = { 0, -INF, 0, 0, 0 };
+  int bi = 0;
+  for (int i = 0; i < n; i++) {
+    pthread_join(th[i], NULL);
+    if (args[i].r.depth > best.depth ||
+        (args[i].r.depth == best.depth && args[i].r.score > best.score)) { best = args[i].r; bi = i; }
+  }
+  int cnt = 0;
+  for (int i = 0; i < MAX_MOVES; i++) {
+    if (!ss[bi].rootSearched[i]) continue;
+    moves[cnt] = ss[bi].rootMoves[i];
+    scores[cnt] = ss[bi].rootScore[i];
+    cnt++;
+  }
+  // sắp xếp giảm dần theo score
+  for (int i = 1; i < cnt; i++) {
+    int m = moves[i], sc = scores[i];
+    int j = i - 1;
+    while (j >= 0 && scores[j] < sc) { moves[j + 1] = moves[j]; scores[j + 1] = scores[j]; j--; }
+    moves[j + 1] = m; scores[j + 1] = sc;
+  }
+  free(ss); free(th); free(args);
+  sharedTtFree(tt);
+  return cnt;
 }
 
 // ---------------------------------------------------------------------------

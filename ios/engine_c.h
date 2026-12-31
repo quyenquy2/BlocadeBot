@@ -40,6 +40,10 @@ int    bc_legal_moves(const BlocadePos *p, int *out);   // mọi nước hợp l
 // Tìm nước tốt nhất (mạnh nhất). Trả về move int, -1 nếu lỗi; ghi score/depth.
 int    bc_find_best_move(const BlocadePos *p, int timeMs, int maxDepth,
                          int *scoreOut, int *depthOut);
+// Điểm của TỪNG nước gốc sau 1 lần search (sinh book tự đấu). Trả số nước
+// (đã sắp giảm dần theo score); moves/scores phải đủ MAX_MOVES.
+int    bc_root_scores(const BlocadePos *p, int timeMs, int maxDepth,
+                      int *moves, int *scores);
 // nodes của lần bc_find_best_move gần nhất (đo tốc độ)
 int64_t bc_last_nodes(void);
 // số luồng search song song (Lazy SMP): 1..4, mặc định 3
