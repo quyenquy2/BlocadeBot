@@ -100,7 +100,11 @@ static void thinkOnce(void) {
   readAndDecide(0);
 }
 
-static const int kMaxAttempts = 3;    // đọc lại tối đa 3 lần (~1.8s) nếu log lag
+static const int kMaxAttempts = 6;        // log chưa có game: đọc lại tối đa 6 lần (~4.8s)
+static const int kTurnMaxAttempts = 8;    // chưa tới lượt: chờ tối đa 8 lần (~6.4s) cho log
+                                          // app FLUSH (đầu ván state đổi nhanh, file trễ ~3-4s —
+                                          // bấm 1 lần không hiện, phải bấm lại)
+static const double kRetryInterval = 0.8; // giây giữa các lần đọc lại
 
 static void readAndDecide(int attempt) {
   NSString *csv = nil;
@@ -119,7 +123,7 @@ static void readAndDecide(int attempt) {
   if (!csv || turn < 0) {
     if (attempt < kMaxAttempts) {
       [BoardReader log:@"[reload] tap: chua co data game (thu %d/%d), doc lai...", attempt + 1, kMaxAttempts];
-      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)),
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kRetryInterval * NSEC_PER_SEC)),
                      g_botQ, ^{ readAndDecide(attempt + 1); });
       return;
     }
@@ -141,10 +145,10 @@ static void readAndDecide(int attempt) {
   BOOL unknownLocal = (local < 0);
   int myTurn = (local >= 0) ? local : g_cfg.myColor;
   if (!unknownLocal && turn != myTurn) {
-    if (attempt < kMaxAttempts) {
+    if (attempt < kTurnMaxAttempts) {
       [BoardReader log:@"[reload] tap: chua toi luot (dang luot %@), thu %d/%d — doc lai...",
-          turn ? @"Xanh" : @"Đỏ", attempt + 1, kMaxAttempts];
-      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)),
+          turn ? @"Xanh" : @"Đỏ", attempt + 1, kTurnMaxAttempts];
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kRetryInterval * NSEC_PER_SEC)),
                      g_botQ, ^{ readAndDecide(attempt + 1); });
       return;
     }
@@ -240,7 +244,7 @@ static void readAndDecide(int attempt) {
   }
 }
 
-#define BLOCADE_BOT_VERSION "v6book"
+#define BLOCADE_BOT_VERSION "v7book"
 __attribute__((constructor))
 static void BlocadeBotEntry(void) {
   g_cfg = [BlocadeConfig loadOrCreate];
