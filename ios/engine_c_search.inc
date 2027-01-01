@@ -1316,9 +1316,12 @@ static int findBoundaryC(const char **moves, int n, BlocadePos *outPos) {
 const char *bc_sync(const char *csv) {
   initTables();
   if (!csv || !csv[0]) {
-    // Ván mới mở đầu (log có mốc v=1, chưa có nước nào): dựng bàn TRỐNG để
-    // bc_best tính được NƯỚC MỞ ĐẦU (không phải "không có game").
-    if (!g_sync_has) { bc_new_game(&g_sync_pos); g_sync_has = 1; }
+    // Ván mới mở đầu (log có mốc v=1, chưa có nước nào): LUÔN dựng bàn TRỐNG.
+    // KHÔNG được giữ vị trí ván cũ khi g_sync_has=1 (ván cũ chưa phát hiện thắng —
+    // thí dụ đối thủ đầu hàng / rematch): nếu giữ, book/search chạy trên thế cờ CŨ
+    // -> gợi ý sai lượt rồi bị ẩn ("xoay xong không hiện gì, phải bấm lại").
+    bc_new_game(&g_sync_pos);
+    g_sync_has = 1;
     g_sync_csv[0] = 0;
     bc_sync_save();
     return "OK";
@@ -1331,7 +1334,7 @@ const char *bc_sync(const char *csv) {
   char *t = strtok(buf, ",");
   while (t && newLen < 511) { newM[newLen++] = t; t = strtok(NULL, ","); }
   if (newLen == 1 && newM[0][0] == '\0') newLen = 0;
-  if (newLen == 0) { g_sync_has = 0; g_sync_csv[0] = 0; return "OK"; }
+  if (newLen == 0) { bc_new_game(&g_sync_pos); g_sync_has = 1; g_sync_csv[0] = 0; return "OK"; }
 
   // ---- CẮT MỌI RANH GIỚI (lặp): CSV có thể chứa NHIỀU ván (app rematch không
   // ghi mốc v=1/v=0 giữa các ván cùng phòng). Cắt cho tới khi phần còn lại là
