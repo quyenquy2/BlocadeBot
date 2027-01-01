@@ -17,6 +17,14 @@ function run(args, cb) {
 }
 
 const server = http.createServer((req, res) => {
+  // CORS: web board (:8123) gọi engine C local (:8787) — cho phép mọi nguồn
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204);
+    return res.end();
+  }
   if (req.method === 'GET' && (req.url === '/' || req.url.startsWith('/index'))) {
     fs.readFile(HTML, (e, data) => {
       if (e) { res.writeHead(500); return res.end('no html'); }

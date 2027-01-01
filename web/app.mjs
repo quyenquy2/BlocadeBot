@@ -17,7 +17,21 @@ const PRESETS = {
   hard:        { label: 'Khó',          timeMs: 1200, maxDepth: 6 },
   master:      { label: 'Cao thủ',      timeMs: 3000, maxDepth: 10 },
   grandmaster: { label: 'Đại kiện tướng', timeMs: 8000, maxDepth: 14 },
+  cengine:     { label: 'Engine C local (12s)', timeMs: 12000, maxDepth: 20, cengine: true },
 };
+
+// Engine C local: máy này phải chạy tools/board-server.cjs (./tools/board.sh)
+const cEngineHost = () =>
+  (['localhost', '127.0.0.1'].includes(location.hostname) ? 'localhost' : location.hostname) + ':8787';
+
+async function cEngineMove(csv, ms) {
+  const res = await fetch(`http://${cEngineHost()}/move`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ csv, ms }),
+  });
+  return res.json();
+}
 
 const $ = (id) => document.getElementById(id);
 const U = 100 / 9;                       // % một ô
@@ -186,6 +200,23 @@ function botMove() {
   state.botBusy = true;
   renderStatus();
   const seq = ++state.seq;
+  const preset = PRESETS[state.preset];
+  if (preset.cengine) {
+    const csv = state.moves.map(mv => R.moveToText(mv)).join(',');
+    cEngineMove(csv, preset.timeMs).then((j) => {
+      state.botBusy = false;
+      if (!j.ok || !j.move) { flashMsg('Lỗi engine C: ' + (j.raw || '?')); render(); return; }
+      if (state.over) { render(); return; }
+      const mv = R.parseMove(j.move);
+      if (mv < 0 || !R.legalMoves(state.pos).includes(mv)) { flashMsg('Engine C trả nước không hợp lệ: ' + j.move); render(); return; }
+      applyMove(mv);
+    }).catch((e) => {
+      state.botBusy = false;
+      flashMsg('Không kết nối được engine C local — chạy: ./tools/board.sh');
+      render();
+    });
+    return;
+  }
   const opts = PRESETS[state.preset];
   state.worker.postMessage({ fen: R.posToFen(state.pos), opts, seq, mode: 'bot' });
   state.worker.onmessage = (e) => {
@@ -202,6 +233,19 @@ function botMove() {
 function hint() {
   if (state.over || state.botBusy || state.pos.turn !== state.humanSide) return;
   const seq = ++state.seq;
+  const preset = PRESETS[state.preset];
+  if (preset.cengine) {
+    const csv = state.moves.map(mv => R.moveToText(mv)).join(',');
+    cEngineMove(csv, 500).then((j) => {
+      if (!j.ok || !j.move) return;
+      const mv = R.parseMove(j.move);
+      if (mv < 0) return;
+      state.hintMove = mv;
+      render();
+      setTimeout(() => { state.hintMove = null; render(); }, 2500);
+    }).catch(() => {});
+    return;
+  }
   state.worker.postMessage({ fen: R.posToFen(state.pos), opts: { timeMs: 500, maxDepth: 8 }, seq, mode: 'hint' });
   state.worker.onmessage = (e) => {
     if (e.data.seq !== seq) return;
@@ -522,8 +566,10 @@ function loadFen() {
 }
 
 function sendTypedMove() {
-  const v = $('moveInput').value.trim().toLowerCase();
+  let v = $('moveInput').value.trim().toLowerCase();
   if (!v) return;
+  // chuẩn hoá tường kiểu site "hd7"/"vd8" -> engine "d7h"/"d8v"
+  if (v.length >= 3 && (v[0] === 'h' || v[0] === 'v')) v = v.slice(1) + v[0];
   const mv = R.parseMove(v);
   if (mv < 0) { flashMsg('Không hiểu nước đi. Ví dụ: e2 / d8h / e5v'); return; }
   if (state.over || state.botBusy) return;
