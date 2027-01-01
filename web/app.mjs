@@ -287,6 +287,10 @@ function replay() {
 // ---------------------------------------------------------------------------
 function render() {
   const pos = state.pos;
+  // tô nước hợp lệ theo màu NGƯỜI ĐANG ĐI (Đỏ -> đỏ, Xanh -> xanh) để không
+  // nhầm "hint của quân xanh" khi cầm Đỏ
+  boardEl.classList.toggle('turnR', state.humanSide === 1);
+  boardEl.classList.toggle('turnG', state.humanSide === 0);
   movePawn(pawnG, pos.p0);
   movePawn(pawnR, pos.p1);
 
