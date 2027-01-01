@@ -518,6 +518,7 @@ function newGame() {
   state.hintMove = null;
   state.botBusy = false;
   state.boardFlipped = state.humanSide === 1; // quân bạn ở phía dưới
+  buildBoard();   // FIX: dựng bàn với đúng hướng (cells phải xoay theo flip)
   spawnWorker();
   $('banner').classList.add('hidden');
   state.legal = new Set(R.legalMoves(state.pos));
@@ -534,6 +535,9 @@ function rotate() {
 
 function onSideChange() {
   state.humanSide = Number($('side').value);
+  // FIX: set boardFlipped TRƯỚC buildBoard — nếu không các ô cờ được dựng theo
+  // hướng CŨ, chỉ quân/lớp đổi -> quân đỏ vẫn nằm trên khi chọn "Đỏ đi sau"
+  state.boardFlipped = state.humanSide === 1;
   buildBoard();
   newGame();
 }
