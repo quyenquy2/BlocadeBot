@@ -11,7 +11,8 @@
   BlocadeConfig *c = [[BlocadeConfig alloc] init];
   c.enabled = YES;
   c.autoPlay = NO;        // mặc định chỉ gợi ý
-  c.oracle = NO;          // mặc định KHÔNG dùng AI cloud Barricade (ToS/rủi ro) — bật trong config
+  c.oracle = YES;         // mặc định DÙNG AI cloud Barricade (Expert) làm đầu não
+                          // (người dùng yêu cầu; fallback search local khi lỗi mạng)
   c.debug = NO;
   c.myColor = 1;          // mặc định bot cầm Xanh dương (người chơi trong vs máy)
   c.manualColor = NO;     // mặc định tự nhận màu từ log
