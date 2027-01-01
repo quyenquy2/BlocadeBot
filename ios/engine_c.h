@@ -69,6 +69,7 @@ int    bc_book_load(void);                 // nạp book nhúng, trả số vị
 int    bc_book_count(void);
 int    bc_book_move(const BlocadePos *p);  // move int từ book, 0 nếu không có
 int    bc_sync_book_move(void);            // move từ book cho state bc_sync hiện tại (0 nếu không có)
+int    bc_sync_move_is_legal(const char *text);   // nước text hợp lệ cho state hiện tại (kiểm tra AI cloud)
 
 #ifdef __cplusplus
 }

@@ -70,6 +70,11 @@
   return [NSString stringWithUTF8String:mt];
 }
 
++ (BOOL)isLegalMove:(NSString *)move {
+  if (!move) return NO;
+  return bc_sync_move_is_legal(move.UTF8String) == 1;
+}
+
 + (int)bookCount {
   return bc_book_count();
 }

@@ -5,6 +5,7 @@ const http = require('http');
 const fs = require('fs');
 const { execFile } = require('child_process');
 const path = require('path');
+const oracle = require('./oracle.cjs');
 
 const PORT = process.env.PORT || 8787;
 const CLI = process.env.ENGINE_CLI || '/tmp/engine-cli';
@@ -44,6 +45,16 @@ const server = http.createServer((req, res) => {
       run(['fen', csv], (err, out) => {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ fen: out }));
+      });
+    } else if (req.url.startsWith('/oracle')) {
+      // Barricade cloud AI (Expert): {csv} -> {move (engine notation)}
+      const diff = typeof j.difficulty === 'string' ? j.difficulty : 'expert';
+      oracle.ask(csv, diff).then((r) => {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: r.ok, move: oracle.toEngine(r.move), raw: r.raw }));
+      }).catch((e) => {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: String(e.message) }));
       });
     } else if (req.url.startsWith('/move')) {
       run(['move', csv, String(ms)], (err, out) => {

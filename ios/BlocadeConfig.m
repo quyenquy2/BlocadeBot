@@ -11,6 +11,7 @@
   BlocadeConfig *c = [[BlocadeConfig alloc] init];
   c.enabled = YES;
   c.autoPlay = NO;        // mặc định chỉ gợi ý
+  c.oracle = NO;          // mặc định KHÔNG dùng AI cloud Barricade (ToS/rủi ro) — bật trong config
   c.debug = NO;
   c.myColor = 1;          // mặc định bot cầm Xanh dương (người chơi trong vs máy)
   c.manualColor = NO;     // mặc định tự nhận màu từ log
@@ -38,6 +39,7 @@
   if (d) {
     if (d[@"enabled"]) c.enabled = [d[@"enabled"] boolValue];
     if (d[@"autoPlay"]) c.autoPlay = [d[@"autoPlay"] boolValue];
+    if (d[@"oracle"]) c.oracle = [d[@"oracle"] boolValue];
     if (d[@"debug"]) c.debug = [d[@"debug"] boolValue];
     if (d[@"myColor"]) c.myColor = [d[@"myColor"] intValue];
     if (d[@"timeMs"]) c.timeMs = [d[@"timeMs"] doubleValue];
@@ -69,6 +71,7 @@
   NSDictionary *d = @{
     @"enabled": @(self.enabled),
     @"autoPlay": @(self.autoPlay),
+    @"oracle": @(self.oracle),
     @"debug": @(self.debug),
     @"myColor": @(self.myColor),
     @"flip": @(self.flip),

@@ -1456,3 +1456,14 @@ int bc_sync_book_move(void) {
   if (!g_sync_has) return 0;
   return bc_book_move(&g_sync_pos);
 }
+
+// Nước text có hợp lệ cho state bc_sync hiện tại không (kiểm tra nước AI cloud)
+int bc_sync_move_is_legal(const char *text) {
+  if (!g_sync_has || !text) return 0;
+  int m = bc_parse_move(text);
+  if (m < 0) return 0;
+  int lms[512];
+  int n = bc_legal_moves(&g_sync_pos, lms);
+  for (int i = 0; i < n; i++) if (lms[i] == m) return 1;
+  return 0;
+}

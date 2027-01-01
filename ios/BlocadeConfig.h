@@ -19,6 +19,7 @@ typedef struct {
 @interface BlocadeConfig : NSObject
 @property (nonatomic) BOOL enabled;     // bật bot?
 @property (nonatomic) BOOL autoPlay;    // NO = chỉ gợi ý (overlay), YES = tự đi
+@property (nonatomic) BOOL oracle;       // YES = dùng AI cloud Barricade (Expert) thay search local
 @property (nonatomic) BOOL debug;       // lưu screenshot + log?
 @property (nonatomic) int myColor;      // 0 = Đỏ (dưới, đi lên), 1 = Xanh dương
 @property (nonatomic) BOOL flip;              // YES = người chơi Xanh dương (lật toạ độ 180°)

@@ -16,6 +16,7 @@
 #import "TapInjector.h"
 #import "HintOverlay.h"
 #import "BlocadeControl.h"
+#import "BarricadeOracle.h"
 
 static BlocadeConfig *g_cfg;
 static dispatch_queue_t g_botQ;
@@ -92,6 +93,7 @@ static void updateLocalColor(int local) {
 // Nếu log chưa kịp ghi (đối thủ vừa đi) -> tự đọc lại tối đa kAttempts lần.
 // ---------------------------------------------------------------------------
 static void readAndDecide(int attempt);
+static void searchLocalShow(NSString *csv, NSString *sync, int csvCount, int local, double remain, BOOL unknownLocal, int myTurn);
 
 static void thinkOnce(void) {
   if (!g_cfg.enabled || g_busy) return;
@@ -201,6 +203,43 @@ static void readAndDecide(int attempt) {
     return;
   }
 
+  // ORACLE AI cloud Barricade (Expert) — nếu bật, thay search local (0.7–3s/nước).
+  // Chạy async; xong dispatch về g_botQ để hiện gợi ý; lỗi -> fallback search local.
+  if (g_cfg.oracle) {
+    [BarricadeOracle getMove:csv completion:^(NSString *mv, NSError *err) {
+      dispatch_async(g_botQ, ^{
+        if (mv.length > 0 && [BlocadeEngineBridge isLegalMove:mv]) {
+          CGPoint tap = CGPointZero, wf = CGPointZero, wt = CGPointZero;
+          BOOL isWall = NO;
+          if (moveToPoints(mv, g_cfg, &tap, &wf, &wt, &isWall)) {
+            if (g_cfg.autoPlay) {
+              BOOL ok = isWall ? [TapInjector dragFrom:wf to:wt steps:10] : [TapInjector tapAtPoint:tap];
+              [BoardReader log:@"[auto-oracle] %@ -> %@", mv, ok ? @"OK" : @"THAT BAI"];
+            } else {
+              CGPoint pt = isWall ? wt : tap;
+              dispatch_async(dispatch_get_main_queue(), ^{
+                [HintOverlay showHintMove:mv to:pt isWall:isWall];
+              });
+              [BoardReader log:@"[oracle] %@ (csv=%d, local=%d)", mv, csvCount, local];
+            }
+          }
+        } else {
+          [BoardReader log:@"[oracle] %@ — fallback search local",
+              mv.length > 0 ? @"nước không hợp lệ" : (err ? err.localizedDescription : @"lỗi")];
+          searchLocalShow(csv, sync, csvCount, local, remain, unknownLocal, myTurn);
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{ [BlocadeControl setThinking:NO]; });
+        g_busy = NO;
+      });
+    }];
+    return;
+  }
+
+  searchLocalShow(csv, sync, csvCount, local, remain, unknownLocal, myTurn);
+}
+
+// Tìm nước bằng search local + hiển thị gợi ý (dùng cho chính + fallback oracle)
+static void searchLocalShow(NSString *csv, NSString *sync, int csvCount, int local, double remain, BOOL unknownLocal, int myTurn) {
   // Ngân sách nghĩ tự điều chỉnh theo ĐỒNG HỒ: còn nhiều giờ -> tối đa 12s;
   // hết giờ dần -> co lại (tối đa 15% số giờ còn lại, chặn 1.5s..12s) để
   // không bao giờ cháy giờ giữa ván 5 phút.
@@ -244,7 +283,7 @@ static void readAndDecide(int attempt) {
   }
 }
 
-#define BLOCADE_BOT_VERSION "v7book"
+#define BLOCADE_BOT_VERSION "v8oracle"
 __attribute__((constructor))
 static void BlocadeBotEntry(void) {
   g_cfg = [BlocadeConfig loadOrCreate];
@@ -269,6 +308,6 @@ static void BlocadeBotEntry(void) {
     [HintOverlay configureBoard:g_cfg.rects.board]; // vẽ toạ độ a-i / 1-9 quanh bàn
     [HintOverlay setFlip:g_cfg.flip];
     [HintOverlay setVisible:g_cfg.enabled];
-    [BoardReader log:@"Bot khoi dong %s (enabled=%d myColor=%d flip=%d threads=%d book=%d)", BLOCADE_BOT_VERSION, g_cfg.enabled, g_cfg.myColor, g_cfg.flip, g_cfg.threads, [BlocadeEngineBridge bookCount]];
+    [BoardReader log:@"Bot khoi dong %s (enabled=%d myColor=%d flip=%d threads=%d book=%d oracle=%d)", BLOCADE_BOT_VERSION, g_cfg.enabled, g_cfg.myColor, g_cfg.flip, g_cfg.threads, [BlocadeEngineBridge bookCount], g_cfg.oracle];
   });
 }

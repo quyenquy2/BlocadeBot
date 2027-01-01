@@ -18,6 +18,8 @@
 // Book khai cuộc: nước đi từ book cho state hiện tại (nil nếu không có), + số vị trí
 + (NSString *)bookMove;
 + (int)bookCount;
+// Kiểm tra nước text có hợp lệ cho state hiện tại không (dùng cho nước AI cloud)
++ (BOOL)isLegalMove:(NSString *)move;
 // số luồng search song song (Lazy SMP)
 + (void)setThreads:(int)n;
 // đặt đường lưu state + khôi phục sau app restart

@@ -18,6 +18,7 @@ const PRESETS = {
   master:      { label: 'Cao thủ',      timeMs: 3000, maxDepth: 10 },
   grandmaster: { label: 'Đại kiện tướng', timeMs: 8000, maxDepth: 14 },
   cengine:     { label: 'Engine C local (12s)', timeMs: 12000, maxDepth: 20, cengine: true },
+  barricade:   { label: 'Barricade cloud (Expert)', oracle: true },
 };
 
 // Engine C local: máy này phải chạy tools/board-server.cjs (./tools/board.sh)
@@ -201,6 +202,26 @@ function botMove() {
   renderStatus();
   const seq = ++state.seq;
   const preset = PRESETS[state.preset];
+  if (preset.oracle) {
+    // Barricade cloud AI (Expert) qua server local /oracle
+    const csv = state.moves.map(mv => R.moveToText(mv)).join(',');
+    const host = (['localhost', '127.0.0.1'].includes(location.hostname) ? 'localhost' : location.hostname) + ':8787';
+    fetch(`http://${host}/oracle`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ csv, difficulty: 'expert' }) })
+      .then(r => r.json())
+      .then((j) => {
+        state.botBusy = false;
+        if (!j.ok || !j.move) { flashMsg('Lỗi Barricade cloud: ' + (j.error || '?')); render(); return; }
+        if (state.over) { render(); return; }
+        const mv = R.parseMove(j.move);
+        if (mv < 0 || !R.legalMoves(state.pos).includes(mv)) { flashMsg('Barricade trả nước không hợp lệ: ' + j.move); render(); return; }
+        applyMove(mv);
+      }).catch((e) => {
+        state.botBusy = false;
+        flashMsg('Không kết nối được oracle local — chạy ./tools/board.sh');
+        render();
+      });
+    return;
+  }
   if (preset.cengine) {
     const csv = state.moves.map(mv => R.moveToText(mv)).join(',');
     cEngineMove(csv, preset.timeMs).then((j) => {
