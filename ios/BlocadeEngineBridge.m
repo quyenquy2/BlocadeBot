@@ -90,7 +90,7 @@
   NSString *path = [dir stringByAppendingPathComponent:@"state.dat"];
   bc_sync_set_path(path.UTF8String);
   bc_sync_load();   // khôi phục state nếu log bị mất phần đầu (app restart)
-  bc_book_load();   // nạp book khai cuộc nhúng (engine_book_data.c)
+  // KHÔNG nạp book khai cuộc nữa (oracle Barricade làm đầu não — bỏ book theo yêu cầu)
 }
 
 @end

@@ -11,6 +11,11 @@
 // ============================================================================
 #import "BarricadeOracle.h"
 
+// Cấp độ AI cloud Barricade: "expert" (Chuyên gia) là MẠNH NHẤT — các cấp
+// easy/medium là heuristic local (yếu), hard/advanced/expert là cloud.
+// Bắt buộc expert, nếu không sẽ yếu hơn engine C local.
+#define BARICADE_AI_DIFFICULTY @"expert"
+
 @implementation BarricadeOracle
 
 + (NSString *)toEngine:(NSString *)move {
@@ -66,7 +71,7 @@
       if ([s hasPrefix:@"0"]) {                       // engine.IO open
         sendText([NSString stringWithFormat:@"40/ai,{\"deviceId\":\"%@\"}", deviceId]);
       } else if ([s hasPrefix:@"40"]) {               // connected /ai
-        sendText([NSString stringWithFormat:@"42/ai,0[\"ai:get_move\",{\"moves\":\"%@\",\"difficulty\":\"expert\",\"deviceId\":\"%@\"}]", csv, deviceId]);
+        sendText([NSString stringWithFormat:@"42/ai,0[\"ai:get_move\",{\"moves\":\"%@\",\"difficulty\":\"%@\",\"deviceId\":\"%@\"}]", csv, BARICADE_AI_DIFFICULTY, deviceId]);
       } else if ([s hasPrefix:@"43"]) {               // trả lời nước
         NSRange r1 = [s rangeOfString:@"["];
         NSRange r2 = [s rangeOfString:@"]" options:NSBackwardsSearch];

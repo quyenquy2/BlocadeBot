@@ -180,30 +180,8 @@ static void readAndDecide(int attempt) {
     return;
   }
 
-  // BOOK khai cuộc: thế cờ có trong book -> gợi ý NGAY (không search, không
-  // tốn giờ). Nước book là nước của bên được đi tại thế cờ đó.
-  NSString *bookMove = [BlocadeEngineBridge bookMove];
-  if (bookMove) {
-    CGPoint tap = CGPointZero, wf = CGPointZero, wt = CGPointZero;
-    BOOL isWall = NO;
-    if (moveToPoints(bookMove, g_cfg, &tap, &wf, &wt, &isWall)) {
-      if (g_cfg.autoPlay) {
-        BOOL ok = isWall ? [TapInjector dragFrom:wf to:wt steps:10] : [TapInjector tapAtPoint:tap];
-        [BoardReader log:@"[auto-book] %@ -> %@", bookMove, ok ? @"OK" : @"THAT BAI"];
-      } else {
-        CGPoint pt = isWall ? wt : tap;
-        dispatch_async(dispatch_get_main_queue(), ^{
-          [HintOverlay showHintMove:bookMove to:pt isWall:isWall];
-        });
-        [BoardReader log:@"[book] %@ (csv=%d, local=%d)", bookMove, csvCount, local];
-      }
-    }
-    dispatch_async(dispatch_get_main_queue(), ^{ [BlocadeControl setThinking:NO]; });
-    g_busy = NO;
-    return;
-  }
-
-  // ORACLE AI cloud Barricade (Expert) — nếu bật, thay search local (0.7–3s/nước).
+  // ORACLE AI cloud Barricade (Expert) — thay search local (0.7–3s/nước).
+  // Bỏ book khai cuộc (người dùng chọn oracle làm đầu não, không cần tăng tốc đầu ván).
   // Chạy async; xong dispatch về g_botQ để hiện gợi ý; lỗi -> fallback search local.
   if (g_cfg.oracle) {
     [BarricadeOracle getMove:csv completion:^(NSString *mv, NSError *err) {
@@ -283,7 +261,7 @@ static void searchLocalShow(NSString *csv, NSString *sync, int csvCount, int loc
   }
 }
 
-#define BLOCADE_BOT_VERSION "v8oracle"
+#define BLOCADE_BOT_VERSION "v9oracle"
 __attribute__((constructor))
 static void BlocadeBotEntry(void) {
   g_cfg = [BlocadeConfig loadOrCreate];
@@ -308,6 +286,6 @@ static void BlocadeBotEntry(void) {
     [HintOverlay configureBoard:g_cfg.rects.board]; // vẽ toạ độ a-i / 1-9 quanh bàn
     [HintOverlay setFlip:g_cfg.flip];
     [HintOverlay setVisible:g_cfg.enabled];
-    [BoardReader log:@"Bot khoi dong %s (enabled=%d myColor=%d flip=%d threads=%d book=%d oracle=%d)", BLOCADE_BOT_VERSION, g_cfg.enabled, g_cfg.myColor, g_cfg.flip, g_cfg.threads, [BlocadeEngineBridge bookCount], g_cfg.oracle];
+    [BoardReader log:@"Bot khoi dong %s (enabled=%d myColor=%d flip=%d threads=%d oracle=%d)", BLOCADE_BOT_VERSION, g_cfg.enabled, g_cfg.myColor, g_cfg.flip, g_cfg.threads, g_cfg.oracle];
   });
 }
