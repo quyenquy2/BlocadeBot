@@ -73,21 +73,6 @@ static BOOL moveToPoints(NSString *move, BlocadeConfig *cfg,
 }
 
 // ---------------------------------------------------------------------------
-// Cập nhật màu người chơi cục bộ (từ log) -> lật toạ độ + đánh số đúng chiều
-// LUÔN chạy (không còn khóa tay): màu luôn theo lượt bấm (A) và nước đi thật;
-// nếu bấm ⇅ nhầm thì lần reload kế tự trả về đúng.
-// ---------------------------------------------------------------------------
-static void updateLocalColor(int local) {
-  if (local < 0) return;
-  if (g_cfg.myColor != local || g_cfg.flip != (local == 1)) {
-    g_cfg.myColor = local;
-    g_cfg.flip = (local == 1);
-    [g_cfg save];
-    dispatch_async(dispatch_get_main_queue(), ^{ [HintOverlay setFlip:g_cfg.flip]; });
-  }
-}
-
-// ---------------------------------------------------------------------------
 // Suy nghĩ 1 lần (chỉ gọi khi bấm nút reload). Chạy trên g_botQ.
 // Spinner bật NGAY khi bấm (phản hồi mọi tap) và tắt ở mọi nhánh thoát.
 // Nếu log chưa kịp ghi (đối thủ vừa đi) -> tự đọc lại tối đa kAttempts lần.
@@ -113,14 +98,10 @@ static void readAndDecide(int attempt) {
   int turn = -1, local = -1;
   double remain = -1;
   [GameLogReader readMovesCSV:&csv turnOut:&turn localOut:&local remainingOut:&remain];
-  // A: chưa nhận ra màu (local<0) mà có ván đang chạy (turn>=0) -> SUY MÀU:
-  // bên đang được đi = người chơi (vì họ vừa bấm nút). LUÔN chạy (không có
-  // khóa tay) -> tự đúng ngay nước đầu và khi đổi ván; nếu suy nhầm (bấm lúc
-  // đối thủ đang nghĩ) thì nước đi thật của bạn sẽ tự sửa lại.
-  if (local < 0 && turn >= 0) {
-    local = turn;
-  }
-  updateLocalColor(local);
+  // MÀU DO NGƯỜI DÙNG QUẢN LÝ HOÀN TOÀN: KHÔNG tự suy màu từ lượt bấm (A-inference
+  // cd3b0ab) và KHÔNG tự cập nhật từ nước đi — cơ chế đó gây "kẹt màu" đầu ván mới
+  // (suy nhầm màu = người đi trước rồi lưu config, lật ⇅ sửa bị reload kế ghi đè).
+  // Giờ myColor chỉ đổi qua nút ⇅ (nút hiện màu bot đang tin); màu sai thì bạn lật.
 
   if (!csv || turn < 0) {
     if (attempt < kMaxAttempts) {
@@ -142,8 +123,8 @@ static void readAndDecide(int attempt) {
   NSString *sync = [BlocadeEngineBridge syncFromCSV:csv];
 
   // GATE LƯỢT: chỉ reject khi BIẾT CHẮC màu từ nước đi thật của ván này
-  // (local>=0) và khác lượt đang đi. Khi chưa biết màu (local<0 — ván mới chưa
-  // có nước nào) thì KHÔNG chặn: gợi ý cho bên được đi (A đã suy local=turn).
+  // (local>=0) và khác lượt đang đi. Khi chưa biết màu (local<0) thì KHÔNG
+  // chặn: gợi ý cho bên được đi (màu do ⇅ quản lý, gate dùng myColor làm sàn).
   BOOL unknownLocal = (local < 0);
   int myTurn = (local >= 0) ? local : g_cfg.myColor;
   if (!unknownLocal && turn != myTurn) {
@@ -261,7 +242,7 @@ static void searchLocalShow(NSString *csv, NSString *sync, int csvCount, int loc
   }
 }
 
-#define BLOCADE_BOT_VERSION "v9oracle"
+#define BLOCADE_BOT_VERSION "v10manual"
 __attribute__((constructor))
 static void BlocadeBotEntry(void) {
   g_cfg = [BlocadeConfig loadOrCreate];

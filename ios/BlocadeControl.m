@@ -135,12 +135,14 @@ static void attachToScene(UIWindow *win) {
   }
   g_btn.titleLabel.textColor = UIColor.whiteColor;
 
-  // nút lật bàn: xanh dương sáng khi đang lật, xám khi bình thường
+  // nút lật bàn: hiện MÀU bot đang tin — đỏ = tin bạn cầm Đỏ, xanh = tin bạn cầm
+  // Xanh. Sai màu thì bấm GIỮ ⇅ để lật sang màu đúng (màu do người dùng quản lý,
+  // bot không tự nhận nữa).
   if (g_flipBtn) {
-    if (g_cfg.flip) {
+    if (g_cfg.myColor == 1) {
       g_flipBtn.backgroundColor = [UIColor colorWithRed:0.15 green:0.45 blue:0.85 alpha:0.88];
     } else {
-      g_flipBtn.backgroundColor = [UIColor colorWithWhite:0.32 alpha:0.85];
+      g_flipBtn.backgroundColor = [UIColor colorWithRed:0.72 green:0.28 blue:0.18 alpha:0.9];
     }
     [g_flipBtn setTitle:@"⇅" forState:UIControlStateNormal];
     g_flipBtn.titleLabel.textColor = UIColor.whiteColor;
