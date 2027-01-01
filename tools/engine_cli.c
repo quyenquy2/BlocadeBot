@@ -18,12 +18,17 @@ static void normCsv(char *out, const char *csv, size_t cap) {
     if (out[0]) strncat(out, ",", cap - strlen(out) - 1);
     char mv[16];
     snprintf(mv, sizeof(mv), "%s", tok);
-    size_t L = strlen(mv);
-    if (L >= 3 && (mv[0] == 'h' || mv[0] == 'v')) {
-      char nb[16];
-      snprintf(nb, sizeof(nb), "%s%c", mv + 1, mv[0]);
-      strncpy(mv, nb, sizeof(mv) - 1);
-      mv[sizeof(mv) - 1] = 0;
+    // Chuẩn hoá tường site "hd7"/"vd8" -> engine "d7h"/"d8v", NHƯNG chỉ khi token
+    // KHÔNG phải ký hiệu engine hợp lệ sẵn (vd "h2h" = tường ngang tại file h là
+    // engine hợp lệ, KHÔNG được đổi thành "2hh").
+    if (bc_parse_move(mv) < 0) {
+      size_t L = strlen(mv);
+      if (L >= 3 && (mv[0] == 'h' || mv[0] == 'v')) {
+        char nb[16];
+        snprintf(nb, sizeof(nb), "%s%c", mv + 1, mv[0]);
+        if (bc_parse_move(nb) >= 0) strncpy(mv, nb, sizeof(mv) - 1);
+        mv[sizeof(mv) - 1] = 0;
+      }
     }
     strncat(out, mv, cap - strlen(out) - 1);
     tok = strtok(NULL, ", \t");

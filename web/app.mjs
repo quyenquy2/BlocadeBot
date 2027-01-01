@@ -576,9 +576,13 @@ function loadFen() {
 function sendTypedMove() {
   let v = $('moveInput').value.trim().toLowerCase();
   if (!v) return;
-  // chuẩn hoá tường kiểu site "hd7"/"vd8" -> engine "d7h"/"d8v"
-  if (v.length >= 3 && (v[0] === 'h' || v[0] === 'v')) v = v.slice(1) + v[0];
-  const mv = R.parseMove(v);
+  // Chuẩn hoá tường site "hd7"/"vd8" -> engine "d7h"/"d8v", NHƯNG chỉ khi ký hiệu
+  // engine chưa hợp lệ sẵn (vd "h2h" = tường ngang file h là hợp lệ, không đổi).
+  let mv = R.parseMove(v);
+  if (mv < 0 && v.length >= 3 && (v[0] === 'h' || v[0] === 'v')) {
+    const nb = v.slice(1) + v[0];
+    if (R.parseMove(nb) >= 0) { v = nb; mv = R.parseMove(v); }
+  }
   if (mv < 0) { flashMsg('Không hiểu nước đi. Ví dụ: e2 / d8h / e5v'); return; }
   if (state.over || state.botBusy) return;
   if (state.pos.turn !== state.humanSide) { flashMsg('Đang đến lượt bot.'); return; }

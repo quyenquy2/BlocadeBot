@@ -9,7 +9,7 @@
 //  đồng thời cập nhật cache từ mạng ở nền.
 // ============================================================================
 
-const CACHE = 'blocade-v2';
+const CACHE = 'blocade-v3';
 const SHELL = [
   './',
   './web/',
